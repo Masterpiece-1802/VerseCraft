@@ -38,6 +38,12 @@ A museum-grade creative studio, multilingual community anthology, and live poetr
 - Guest-first local drafts + optional handle/passcode **cloud accounts** (PBKDF2 + SHA-256 HttpOnly sessions in **D1**), custom **Diwans**, bulk copy, and **Markdown Book export**
 - **Daily Verse & Prompt** auto-composed via **Cron Triggers** + 28-day writing streak heatmap
 
+### Monetization & Creator Pass (India-First, Razorpay UPI)
+- **Zero subscription trap:** ₹149 one-time **Signature Pass** (remove `✦ verseCraft` watermark, custom `@handle` stamp, 2160p Ultra-HD exports, Carousel `.ZIP` bundle, 8 exclusive Festival & Shaadi Gold-Foil backdrops, up to 3 Brand Kits)
+- **Atelier Pro (₹299/yr — ₹25/mo):** Everything in Signature + 3× AI Muse / Craft Coach quota, 2× Flux art & Aura-1 TTS quota, watermark-free `.webm` Motion Loops, unlimited Brand Kits, and Verified Gold `✦` Poet Badge
+- **AI Spark Pack (₹49 one-time):** +40 never-expiring AI credits + **Refer-a-Friend bonus** (+30 credits to both poets)
+- **Security:** Server-side Razorpay Order creation, constant-time HMAC-SHA256 signature verification, server-to-server payment status double-check, idempotent `billing_events` webhook reconciliation (`/api/billing/webhook`)
+
 ### SEO, Rich Results & PWA
 - Google Search Console verified (`google-site-verification`)
 - Dynamic **`/sitemap.xml`** (lists homepage + all public D1 verses) and **`/robots.txt`**
@@ -100,6 +106,15 @@ npm run types
 npm run typecheck
 npm run build
 npm run deploy
+```
+
+Configure Razorpay secrets on the Worker (never commit secrets to git):
+
+```bash
+npx wrangler d1 migrations apply versecraft-db --remote
+npx wrangler secret put RAZORPAY_KEY_ID --name versecraft
+npx wrangler secret put RAZORPAY_KEY_SECRET --name versecraft
+npx wrangler secret put RAZORPAY_WEBHOOK_SECRET --name versecraft
 ```
 
 ---

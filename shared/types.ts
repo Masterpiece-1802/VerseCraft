@@ -89,10 +89,50 @@ export interface VerseDesign {
   ornament: OrnamentId;
   particleEffect: ParticleEffectId;
   showWatermark: boolean;
+  customSignature?: string; // Creator pass custom @handle / brand signature
   showDate: boolean;
   showAuthor: boolean;
   showTitle: boolean;
   backdrop: BackdropSource;
+}
+
+export type PlanTier = "free" | "starter" | "pro";
+
+export type PlanId = "starter" | "pro" | "credits_49";
+
+export interface BrandKit {
+  id: string;
+  name: string;
+  authorName: string;
+  customSignature: string;
+  fontId: string;
+  textColor: string;
+  accentColor: string;
+  template: TemplateId;
+  backdrop: BackdropSource;
+}
+
+export interface EntitlementSummary {
+  tier: PlanTier;
+  expiresAt: number | null;
+  aiCredits: number;
+  customSignature: string;
+  brandKits: BrandKit[];
+  referralCode: string;
+  hasWatermarkUnlock: boolean;
+  hasProBadge: boolean;
+  isActivePro: boolean;
+}
+
+export interface PlanDefinition {
+  id: PlanId;
+  name: string;
+  tagline: string;
+  priceInr: number;
+  amountPaise: number;
+  billingLabel: string;
+  badge?: string;
+  features: string[];
 }
 
 export interface VerseRecord {
@@ -119,6 +159,7 @@ export interface VerseRecord {
   isFeatured: boolean;
   createdAt: number;
   updatedAt: number;
+  authorTier?: PlanTier;
   liked?: boolean;
   bookmarked?: boolean;
   similarityScore?: number;
@@ -131,6 +172,7 @@ export interface UserProfile {
   bio: string;
   avatarColor: string;
   createdAt: number;
+  entitlement?: EntitlementSummary;
 }
 
 export interface DiwanRecord {
@@ -180,6 +222,7 @@ export interface MehfilMessage {
   room: string;
   authorName: string;
   authorHandle: string | null;
+  authorTier?: PlanTier;
   avatarColor: string;
   title: string;
   content: string;

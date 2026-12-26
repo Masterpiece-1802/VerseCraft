@@ -25,7 +25,8 @@ export function AuthModal({ open, user, onClose, onAuthenticated, toast }: AuthM
     setBusy(true);
     try {
       if (mode === "register") {
-        const res = await api.register({ handle, displayName: displayName || handle, password, bio });
+        const refCode = localStorage.getItem("vc_ref_code") || undefined;
+        const res = await api.register({ handle, displayName: displayName || handle, password, bio, referralCode: refCode });
         onAuthenticated(res.user);
         toast(`Welcome to the atelier, ${res.user.displayName}!`, "success");
       } else {
@@ -95,8 +96,28 @@ export function AuthModal({ open, user, onClose, onAuthenticated, toast }: AuthM
                     {user.displayName.slice(0, 1).toUpperCase()}
                   </div>
                   <div>
-                    <p className="text-sm font-semibold">{user.displayName}</p>
-                    <p className="text-xs" style={{ color: "var(--text-subtle)" }}>@{user.handle}</p>
+                    <p className="text-sm font-semibold flex items-center gap-1.5">
+                      <span>{user.displayName}</span>
+                      {user.entitlement?.isActivePro && (
+                        <span
+                          className="text-[9px] px-1.5 py-0.5 rounded-full uppercase tracking-wider font-bold"
+                          style={{ background: "var(--accent)", color: "var(--accent-ink)" }}
+                        >
+                          ✦ Pro
+                        </span>
+                      )}
+                      {user.entitlement?.tier === "starter" && (
+                        <span
+                          className="text-[9px] px-1.5 py-0.5 rounded-full uppercase tracking-wider font-semibold"
+                          style={{ background: "var(--accent-soft)", color: "var(--accent)" }}
+                        >
+                          Signature
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-xs" style={{ color: "var(--text-subtle)" }}>
+                      @{user.handle} · {user.entitlement?.aiCredits ?? 0} bonus AI credits
+                    </p>
                   </div>
                 </div>
                 {user.bio && <p className="text-xs" style={{ color: "var(--text-muted)" }}>{user.bio}</p>}

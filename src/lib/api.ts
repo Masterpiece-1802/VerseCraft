@@ -1,7 +1,11 @@
 import type {
+  BrandKit,
   CraftAnalysis,
   DailyVerseRecord,
   DiwanRecord,
+  EntitlementSummary,
+  PlanDefinition,
+  PlanId,
   StyleRecommendation,
   UserProfile,
   VerseDesign,
@@ -30,7 +34,7 @@ export const api = {
 
   // Auth
   me: () => req<{ user: UserProfile | null }>("/api/auth/me"),
-  register: (body: { handle: string; displayName: string; password: string; bio?: string }) =>
+  register: (body: { handle: string; displayName: string; password: string; bio?: string; referralCode?: string }) =>
     req<{ user: UserProfile }>("/api/auth/register", { method: "POST", body: JSON.stringify(body) }),
   login: (body: { handle: string; password: string }) =>
     req<{ user: UserProfile }>("/api/auth/login", { method: "POST", body: JSON.stringify(body) }),
@@ -86,6 +90,38 @@ export const api = {
       today: DailyVerseRecord;
       archive: Array<{ date_key: string; title: string; content: string; theme: string; language: string; prompt_title: string }>;
     }>("/api/daily"),
+
+  // Billing & Entitlements (Razorpay INR / UPI)
+  billingPlans: () =>
+    req<{
+      plans: PlanDefinition[];
+      keyConfigured: boolean;
+      isTestMode: boolean;
+      entitlement: EntitlementSummary | null;
+    }>("/api/billing/plans"),
+  createOrder: (planId: PlanId, referralCode?: string) =>
+    req<{
+      orderId: string;
+      amountPaise: number;
+      currency: string;
+      keyId: string;
+      isTestMode: boolean;
+      plan: PlanDefinition;
+    }>("/api/billing/order", { method: "POST", body: JSON.stringify({ planId, referralCode }) }),
+  verifyPayment: (body: {
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+  }) =>
+    req<{ ok: boolean; planId: PlanId; entitlement: EntitlementSummary }>("/api/billing/verify", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  saveBrandKits: (body: { customSignature: string; brandKits: BrandKit[] }) =>
+    req<{ entitlement: EntitlementSummary }>("/api/billing/brand-kits", {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
 
   // Workers AI
   aiCompose: (body: { prompt: string; form: string; language: string; theme: string; tone?: string }) =>

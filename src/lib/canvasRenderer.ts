@@ -20,6 +20,8 @@ export interface RenderInput {
   time?: number;
   /** Slide indicator e.g. "1 / 3" for multi-slide carousels */
   slideBadge?: string;
+  /** True only when user owns Signature or Atelier Pro pass */
+  canCustomizeWatermark?: boolean;
 }
 
 const imageCache = new Map<string, Promise<HTMLImageElement | null>>();
@@ -787,22 +789,29 @@ export async function renderVerseCanvas(
     ctx.textAlign = "right";
     ctx.fillText(input.authorName.trim() || "VerseCraft", w * 0.925, h - h * 0.095);
     ctx.restore();
-  } else if (d.showWatermark || d.showDate) {
-    ctx.save();
-    ctx.fillStyle = hexToRgba(d.textColor, 0.42);
-    ctx.font = `500 ${Math.round(18 * fontScale)}px "Plus Jakarta Sans", sans-serif`;
-    ctx.textBaseline = "bottom";
-    const footY = h - h * 0.075;
-    if (d.showDate && input.dateLabel) {
-      ctx.textAlign = "left";
-      ctx.fillText(input.dateLabel, w * 0.095, footY);
+  } else {
+    const showDefaultWm = !input.canCustomizeWatermark || d.showWatermark;
+    const wmText =
+      input.canCustomizeWatermark && d.customSignature?.trim()
+        ? d.customSignature.trim().slice(0, 36)
+        : "✦ verseCraft";
+    if (showDefaultWm || d.showDate) {
+      ctx.save();
+      ctx.fillStyle = hexToRgba(d.textColor, input.canCustomizeWatermark && d.customSignature?.trim() ? 0.68 : 0.45);
+      ctx.font = `500 ${Math.round(19 * fontScale)}px "Plus Jakarta Sans", sans-serif`;
+      ctx.textBaseline = "bottom";
+      const footY = h - h * 0.075;
+      if (d.showDate && input.dateLabel) {
+        ctx.textAlign = "left";
+        ctx.fillText(input.dateLabel, w * 0.095, footY);
+      }
+      if (showDefaultWm) {
+        ctx.textAlign = d.showDate ? "right" : "center";
+        const wx = d.showDate ? w * 0.905 : w / 2;
+        ctx.fillText(wmText, wx, footY);
+      }
+      ctx.restore();
     }
-    if (d.showWatermark) {
-      ctx.textAlign = d.showDate ? "right" : "center";
-      const wx = d.showDate ? w * 0.905 : w / 2;
-      ctx.fillText("✦ verseCraft", wx, footY);
-    }
-    ctx.restore();
   }
 
   if (input.showSafeZone) {

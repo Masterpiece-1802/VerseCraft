@@ -13,6 +13,7 @@ import {
   sha256Hex,
   verifyPassword,
 } from "../utils";
+import { getEntitlement } from "../entitlements";
 
 const AVATAR_COLORS = ["#D4A853", "#C86D6D", "#7FA8B8", "#8AB89F", "#C598D6", "#E09A6A"];
 
@@ -26,6 +27,7 @@ const registerSchema = z.object({
   displayName: z.string().trim().min(1).max(40),
   password: z.string().min(6).max(100),
   bio: z.string().trim().max(160).optional().default(""),
+  referralCode: z.string().trim().max(32).optional(),
 });
 
 const loginSchema = z.object({
@@ -42,7 +44,9 @@ export const authRoutes = new Hono<{ Bindings: Env }>();
 
 authRoutes.get("/me", async (c) => {
   const user = await getSessionUser(c.req.raw, c.env.DB);
-  return c.json({ user });
+  if (!user) return c.json({ user: null });
+  const entitlement = await getEntitlement(c.env.DB, user.id, user.handle);
+  return c.json({ user: { ...user, entitlement } });
 });
 
 authRoutes.post("/register", async (c) => {
@@ -79,10 +83,11 @@ authRoutes.post("/register", async (c) => {
 
   const session = await createSession(c.env.DB, id);
   c.header("Set-Cookie", buildCookie(SESSION_COOKIE, session.rawToken, 60 * 60 * 24 * 30, true));
+  const entitlement = await getEntitlement(c.env.DB, id, handle.toLowerCase(), parsed.data.referralCode);
 
   return c.json(
     {
-      user: { id, handle: handle.toLowerCase(), displayName, bio, avatarColor, createdAt: now },
+      user: { id, handle: handle.toLowerCase(), displayName, bio, avatarColor, createdAt: now, entitlement },
     },
     201
   );
@@ -122,6 +127,7 @@ authRoutes.post("/login", async (c) => {
 
   const session = await createSession(c.env.DB, row.id);
   c.header("Set-Cookie", buildCookie(SESSION_COOKIE, session.rawToken, 60 * 60 * 24 * 30, true));
+  const entitlement = await getEntitlement(c.env.DB, row.id, row.handle);
 
   return c.json({
     user: {
@@ -131,6 +137,7 @@ authRoutes.post("/login", async (c) => {
       bio: row.bio,
       avatarColor: row.avatar_color,
       createdAt: row.created_at,
+      entitlement,
     },
   });
 });

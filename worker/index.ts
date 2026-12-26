@@ -5,6 +5,7 @@ import { authRoutes } from "./routes/auth";
 import { verseRoutes } from "./routes/verses";
 import { aiRoutes } from "./routes/ai";
 import { diwanRoutes } from "./routes/diwans";
+import { billingRoutes } from "./routes/billing";
 import { extractJsonObject, runTextAI } from "./ai";
 import {
   escapeHtml,
@@ -58,6 +59,7 @@ app.route("/api/auth", authRoutes);
 app.route("/api/verses", verseRoutes);
 app.route("/api/ai", aiRoutes);
 app.route("/api/diwans", diwanRoutes);
+app.route("/api/billing", billingRoutes);
 
 /** Serve KV-cached AI backdrops & uploaded OG thumbnails with long immutable edge caching */
 app.get("/api/media/:key", async (c) => {

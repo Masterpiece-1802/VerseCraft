@@ -19,6 +19,7 @@ interface LiveCanvasStageProps {
   canRedo: boolean;
   onUndo: () => void;
   onRedo: () => void;
+  canCustomizeWatermark: boolean;
 }
 
 export function LiveCanvasStage({
@@ -28,6 +29,7 @@ export function LiveCanvasStage({
   canRedo,
   onUndo,
   onRedo,
+  canCustomizeWatermark,
 }: LiveCanvasStageProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const frameRef = useRef<HTMLDivElement | null>(null);
@@ -66,6 +68,7 @@ export function LiveCanvasStage({
           dateLabel,
           showSafeZone,
           time: t,
+          canCustomizeWatermark,
         },
         0.72
       );
@@ -89,7 +92,7 @@ export function LiveCanvasStage({
       cancelled = true;
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [draft, dateLabel, showSafeZone, motionOn]);
+  }, [draft, dateLabel, showSafeZone, motionOn, canCustomizeWatermark]);
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!frameRef.current) return;

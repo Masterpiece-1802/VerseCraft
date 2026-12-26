@@ -8,6 +8,7 @@ import type {
   TemplateId,
   FormId,
   ParticleEffectId,
+  PlanDefinition,
 } from "./types";
 
 export interface ThemeMeta {
@@ -272,6 +273,8 @@ export interface BackdropPreset {
   motif: "none" | "arch" | "moon" | "waves" | "mountains" | "rings" | "petals" | "stars" | "paper";
   motifColor: string;
   isLight?: boolean;
+  proOnly?: boolean;
+  collection?: "festival" | "wedding";
 }
 
 /** 18+ handcrafted museum-grade procedural backdrops — zero external CORS, instant load */
@@ -511,6 +514,178 @@ export const BACKDROP_PRESETS: BackdropPreset[] = [
     motif: "petals",
     motifColor: "#A65B63",
     isLight: true,
+  },
+  // Exclusive Creator Pass: Indian Festival & Wedding Gold-Foil Collection
+  {
+    id: "diwali-diya",
+    name: "Diwali Diya",
+    theme: "sufi",
+    base: ["#190B07", "#3B190B", "#120704"],
+    angle: 155,
+    glows: [
+      { x: 0.5, y: 0.78, r: 0.58, color: "#FFA940", alpha: 0.38 },
+      { x: 0.22, y: 0.22, r: 0.42, color: "#FFD66B", alpha: 0.22 },
+    ],
+    motif: "stars",
+    motifColor: "#FFD77A",
+    proOnly: true,
+    collection: "festival",
+  },
+  {
+    id: "eid-crescent",
+    name: "Eid Crescent",
+    theme: "nocturne",
+    base: ["#041311", "#0B2C26", "#030D0B"],
+    angle: 165,
+    glows: [
+      { x: 0.5, y: 0.2, r: 0.5, color: "#E8C66D", alpha: 0.3 },
+      { x: 0.8, y: 0.8, r: 0.48, color: "#1F6E5D", alpha: 0.32 },
+    ],
+    motif: "moon",
+    motifColor: "#F2D58A",
+    proOnly: true,
+    collection: "festival",
+  },
+  {
+    id: "nikah-gold",
+    name: "Nikah Gold",
+    theme: "sufi",
+    base: ["#0B100E", "#1A2622", "#070A09"],
+    angle: 150,
+    glows: [
+      { x: 0.5, y: 0.35, r: 0.54, color: "#DFB864", alpha: 0.3 },
+      { x: 0.18, y: 0.82, r: 0.45, color: "#8C6626", alpha: 0.2 },
+    ],
+    motif: "arch",
+    motifColor: "#E8C87A",
+    proOnly: true,
+    collection: "wedding",
+  },
+  {
+    id: "shaadi-rose",
+    name: "Shaadi Sindoor",
+    theme: "ishq",
+    base: ["#2A080C", "#59131B", "#1A0508"],
+    angle: 145,
+    glows: [
+      { x: 0.5, y: 0.42, r: 0.55, color: "#E8B058", alpha: 0.26 },
+      { x: 0.25, y: 0.78, r: 0.48, color: "#C93B4B", alpha: 0.3 },
+    ],
+    motif: "petals",
+    motifColor: "#F2CA7A",
+    proOnly: true,
+    collection: "wedding",
+  },
+  {
+    id: "royal-jaipur",
+    name: "Jaipur Palace",
+    theme: "rise",
+    base: ["#2B1316", "#5E2A2F", "#1D0C0E"],
+    angle: 160,
+    glows: [
+      { x: 0.5, y: 0.25, r: 0.5, color: "#F2B680", alpha: 0.3 },
+      { x: 0.78, y: 0.75, r: 0.48, color: "#D4A853", alpha: 0.2 },
+    ],
+    motif: "arch",
+    motifColor: "#F2CB8D",
+    proOnly: true,
+    collection: "wedding",
+  },
+  {
+    id: "navratri-indigo",
+    name: "Navratri Night",
+    theme: "dard",
+    base: ["#0E0B26", "#251A52", "#090719"],
+    angle: 155,
+    glows: [
+      { x: 0.72, y: 0.28, r: 0.52, color: "#E882B2", alpha: 0.26 },
+      { x: 0.24, y: 0.72, r: 0.5, color: "#F2B857", alpha: 0.24 },
+    ],
+    motif: "rings",
+    motifColor: "#F5CE82",
+    proOnly: true,
+    collection: "festival",
+  },
+  {
+    id: "holi-gulal",
+    name: "Holi Gulal",
+    theme: "ishq",
+    base: ["#241024", "#451F3A", "#151226"],
+    angle: 140,
+    glows: [
+      { x: 0.24, y: 0.28, r: 0.48, color: "#F26FA0", alpha: 0.34 },
+      { x: 0.78, y: 0.68, r: 0.48, color: "#F5B84B", alpha: 0.28 },
+      { x: 0.5, y: 0.5, r: 0.4, color: "#5EC2B7", alpha: 0.16 },
+    ],
+    motif: "petals",
+    motifColor: "#FFE2A8",
+    proOnly: true,
+    collection: "festival",
+  },
+  {
+    id: "valentine-velvet",
+    name: "Satin Rose",
+    theme: "ishq",
+    base: ["#1A060B", "#47111F", "#120408"],
+    angle: 150,
+    glows: [
+      { x: 0.5, y: 0.48, r: 0.56, color: "#D94D6A", alpha: 0.32 },
+      { x: 0.8, y: 0.2, r: 0.42, color: "#F2C4C4", alpha: 0.18 },
+    ],
+    motif: "rings",
+    motifColor: "#F2B8C2",
+    proOnly: true,
+    collection: "festival",
+  },
+];
+
+export const PLANS: PlanDefinition[] = [
+  {
+    id: "starter",
+    name: "Signature Pass",
+    tagline: "Own your poetry brand — pay once, keep forever.",
+    priceInr: 149,
+    amountPaise: 14900,
+    billingLabel: "one-time",
+    features: [
+      "Remove ✦ verseCraft watermark permanently",
+      "Custom @instagram / brand signature watermark",
+      "2160p Ultra-HD (2×) PNG, JPG & WebP exports",
+      "1-click Carousel .ZIP bundle downloads",
+      "8 Exclusive Festival & Shaadi Gold-Foil backdrops",
+      "Save up to 3 custom Brand Kits",
+    ],
+  },
+  {
+    id: "pro",
+    name: "Atelier Pro",
+    tagline: "Built for daily poets & Instagram Reel creators.",
+    priceInr: 299,
+    amountPaise: 29900,
+    billingLabel: "per year",
+    badge: "Best Value · ₹25/mo",
+    features: [
+      "Everything in Signature Pass",
+      "3× AI Muse writes & Craft Coach quota",
+      "2× Flux AI bespoke art & Neural voiceover quota",
+      "Watermark-free animated Motion Loop (.webm)",
+      "Unlimited saved Brand Kits",
+      "Verified Gold ✦ Poet Badge on Discover & Mehfil",
+    ],
+  },
+  {
+    id: "credits_49",
+    name: "AI Spark Pack",
+    tagline: "Never-expiring top-up for heavy creative nights.",
+    priceInr: 49,
+    amountPaise: 4900,
+    billingLabel: "one-time",
+    features: [
+      "+40 bonus AI credits (Muse, Flux art & Aura voice)",
+      "Credits never expire — used only after free limits",
+      "Works on Free, Signature, or Atelier Pro accounts",
+      "Instant automatic activation via UPI",
+    ],
   },
 ];
 

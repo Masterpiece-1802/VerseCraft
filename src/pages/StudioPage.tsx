@@ -1,17 +1,20 @@
 import { useState } from "react";
 import { Eye, Feather, SlidersHorizontal } from "lucide-react";
-import type { DraftVerse, ThemeId, VerseRecord } from "@shared/types";
+import type { DraftVerse, EntitlementSummary, ThemeId, VerseRecord } from "@shared/types";
 import { LeftPanel } from "@/components/studio/LeftPanel";
 import { LiveCanvasStage } from "@/components/studio/LiveCanvasStage";
 import { RightPanel } from "@/components/studio/RightPanel";
 
 interface StudioPageProps {
   draft: DraftVerse;
+  entitlement?: EntitlementSummary | null;
   onUpdate: (patch: Partial<DraftVerse>) => void;
   onUpdateDesign: (patch: Partial<DraftVerse["design"]>) => void;
   onApplyTheme: (theme: ThemeId) => void;
   onSaveLocal: () => void;
   onPublished: (verse: VerseRecord) => void;
+  onEntitled: (ent: EntitlementSummary) => void;
+  onRequestUpgrade: (reason: string) => void;
   canUndo: boolean;
   canRedo: boolean;
   onUndo: () => void;
@@ -81,6 +84,7 @@ export function StudioPage(props: StudioPageProps) {
             canRedo={props.canRedo}
             onUndo={props.onUndo}
             onRedo={props.onRedo}
+            canCustomizeWatermark={Boolean(props.entitlement?.hasWatermarkUnlock)}
           />
         </section>
 
@@ -90,9 +94,12 @@ export function StudioPage(props: StudioPageProps) {
         >
           <RightPanel
             draft={props.draft}
+            entitlement={props.entitlement}
             onUpdate={props.onUpdate}
             onUpdateDesign={props.onUpdateDesign}
             onPublished={props.onPublished}
+            onEntitled={props.onEntitled}
+            onRequestUpgrade={props.onRequestUpgrade}
             toast={props.toast}
           />
         </aside>

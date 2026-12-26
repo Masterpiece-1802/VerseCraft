@@ -8,7 +8,58 @@ import {
   recommendStyle,
   runTextAI,
 } from "../ai";
-import { checkRateLimit, getClientIp, logError, sha256Hex } from "../utils";
+import { checkRateLimit, getClientIp, getSessionUser, logError, sha256Hex } from "../utils";
+import { consumeAiCredit, getEntitlement } from "../entitlements";
+
+/**
+ * Checks hourly Durable Object quota (boosted 2x–3x for Atelier Pro poets)
+ * and transparently spends 1 bonus AI credit if the hourly free limit is exhausted.
+ */
+async function allowAiCall(
+  env: Env,
+  request: Request,
+  bucketPrefix: string,
+  baseLimit: number,
+  proLimit: number
+): Promise<{ allowed: boolean; remaining: number; usedCredit: boolean; creditsLeft: number | null; errorMsg?: string }> {
+  const ip = getClientIp(request);
+  const user = await getSessionUser(request, env.DB);
+  const ent = user ? await getEntitlement(env.DB, user.id, user.handle) : null;
+  const effectiveLimit = ent?.isActivePro ? proLimit : baseLimit;
+  const key = user ? `${bucketPrefix}:u:${user.id}` : `${bucketPrefix}:ip:${ip}`;
+
+  const rl = await checkRateLimit(env, key, effectiveLimit, 3_600_000);
+  if (rl.allowed) {
+    return {
+      allowed: true,
+      remaining: rl.remaining,
+      usedCredit: false,
+      creditsLeft: ent ? ent.aiCredits : null,
+    };
+  }
+
+  if (user && ent && ent.aiCredits > 0) {
+    const spent = await consumeAiCredit(env.DB, user.id);
+    if (spent.ok) {
+      return {
+        allowed: true,
+        remaining: 0,
+        usedCredit: true,
+        creditsLeft: spent.remaining,
+      };
+    }
+  }
+
+  return {
+    allowed: false,
+    remaining: 0,
+    usedCredit: false,
+    creditsLeft: ent ? ent.aiCredits : null,
+    errorMsg: ent?.isActivePro
+      ? "Hourly Pro quota reached. Grab a ₹49 AI Spark Pack (+40 never-expiring credits) to keep creating!"
+      : "Hourly free AI quota reached. Upgrade to Atelier Pro (₹299/yr) for 3× quota or grab a ₹49 AI Spark Pack!",
+  };
+}
 
 export const aiRoutes = new Hono<{ Bindings: Env }>();
 
@@ -47,11 +98,8 @@ const ttsSchema = z.object({
 });
 
 aiRoutes.post("/compose", async (c) => {
-  const ip = getClientIp(c.req.raw);
-  const rl = await checkRateLimit(c.env, `ai-text:${ip}`, 45, 3_600_000);
-  if (!rl.allowed) {
-    return c.json({ error: "Hourly free AI Muse quota reached. Take a breather and write from the heart!" }, 429);
-  }
+  const rl = await allowAiCall(c.env, c.req.raw, "ai-text", 45, 135);
+  if (!rl.allowed) return c.json({ error: rl.errorMsg, needsUpgrade: true }, 429);
 
   const parsed = composeSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "Please enter a brief topic or feeling." }, 400);
@@ -112,9 +160,8 @@ aiRoutes.post("/compose", async (c) => {
 });
 
 aiRoutes.post("/transform", async (c) => {
-  const ip = getClientIp(c.req.raw);
-  const rl = await checkRateLimit(c.env, `ai-text:${ip}`, 45, 3_600_000);
-  if (!rl.allowed) return c.json({ error: "Hourly free AI Muse quota reached." }, 429);
+  const rl = await allowAiCall(c.env, c.req.raw, "ai-text", 45, 135);
+  if (!rl.allowed) return c.json({ error: rl.errorMsg, needsUpgrade: true }, 429);
 
   const parsed = transformSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "Provide text to refine." }, 400);
@@ -159,9 +206,8 @@ aiRoutes.post("/transform", async (c) => {
 });
 
 aiRoutes.post("/transcreate", async (c) => {
-  const ip = getClientIp(c.req.raw);
-  const rl = await checkRateLimit(c.env, `ai-text:${ip}`, 45, 3_600_000);
-  if (!rl.allowed) return c.json({ error: "Hourly free AI Muse quota reached." }, 429);
+  const rl = await allowAiCall(c.env, c.req.raw, "ai-text", 45, 135);
+  if (!rl.allowed) return c.json({ error: rl.errorMsg, needsUpgrade: true }, 429);
 
   const parsed = transcreateSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "Provide text and target language." }, 400);
@@ -201,9 +247,8 @@ aiRoutes.post("/transcreate", async (c) => {
 });
 
 aiRoutes.post("/craft", async (c) => {
-  const ip = getClientIp(c.req.raw);
-  const rl = await checkRateLimit(c.env, `ai-text:${ip}`, 45, 3_600_000);
-  if (!rl.allowed) return c.json({ error: "Hourly free AI Muse quota reached." }, 429);
+  const rl = await allowAiCall(c.env, c.req.raw, "ai-text", 45, 135);
+  if (!rl.allowed) return c.json({ error: rl.errorMsg, needsUpgrade: true }, 429);
 
   const parsed = craftSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "Provide a poem to analyze." }, 400);
@@ -218,9 +263,8 @@ aiRoutes.post("/craft", async (c) => {
 });
 
 aiRoutes.post("/style-pair", async (c) => {
-  const ip = getClientIp(c.req.raw);
-  const rl = await checkRateLimit(c.env, `ai-text:${ip}`, 45, 3_600_000);
-  if (!rl.allowed) return c.json({ error: "Hourly free AI Muse quota reached." }, 429);
+  const rl = await allowAiCall(c.env, c.req.raw, "ai-text", 45, 135);
+  if (!rl.allowed) return c.json({ error: rl.errorMsg, needsUpgrade: true }, 429);
 
   const parsed = craftSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "Write a verse first." }, 400);
@@ -236,11 +280,8 @@ aiRoutes.post("/style-pair", async (c) => {
 
 aiRoutes.post("/backdrop", async (c) => {
   const ip = getClientIp(c.req.raw);
-  // Protect free daily image neurons: max 8 generated images per IP per hour
-  const rl = await checkRateLimit(c.env, `ai-img:${ip}`, 8, 3_600_000);
-  if (!rl.allowed) {
-    return c.json({ error: "Free AI backdrop limit reached for this hour (8/hr). Try our curated gallery presets or check back soon!" }, 429);
-  }
+  const rl = await allowAiCall(c.env, c.req.raw, "ai-img", 8, 16);
+  if (!rl.allowed) return c.json({ error: rl.errorMsg, needsUpgrade: true }, 429);
 
   const parsed = imageSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "Please enter a backdrop prompt." }, 400);
@@ -291,11 +332,8 @@ aiRoutes.get("/backdrops/recent", async (c) => {
 
 /** Neural TTS via Deepgram Aura-1, cached in KV by hash */
 aiRoutes.post("/tts", async (c) => {
-  const ip = getClientIp(c.req.raw);
-  const rl = await checkRateLimit(c.env, `ai-tts:${ip}`, 15, 3_600_000);
-  if (!rl.allowed) {
-    return c.json({ error: "Hourly neural voice limit reached. Switching to browser voice." }, 429);
-  }
+  const rl = await allowAiCall(c.env, c.req.raw, "ai-tts", 15, 30);
+  if (!rl.allowed) return c.json({ error: rl.errorMsg, needsUpgrade: true }, 429);
 
   const parsed = ttsSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "Provide text for narration." }, 400);

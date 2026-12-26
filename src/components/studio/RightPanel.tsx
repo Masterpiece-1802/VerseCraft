@@ -6,14 +6,18 @@ import {
   Bold,
   Check,
   Copy,
+  Crown,
   Download,
   Frame,
   Image as ImageIcon,
   Italic,
   Layers,
   Loader2,
+  Lock,
+  Plus,
   Share2,
   Sparkles,
+  Trash2,
   Type,
   Underline,
   Upload,
@@ -29,7 +33,9 @@ import {
 } from "@shared/catalog";
 import type {
   BorderStyleId,
+  BrandKit,
   DraftVerse,
+  EntitlementSummary,
   ParticleEffectId,
   VerseRecord,
 } from "@shared/types";
@@ -40,12 +46,16 @@ import {
   exportVerseBlob,
   splitIntoSlides,
 } from "@/lib/canvasRenderer";
+import { buildZipBlob } from "@/lib/zipBuilder";
 
 interface RightPanelProps {
   draft: DraftVerse;
+  entitlement?: EntitlementSummary | null;
   onUpdate: (patch: Partial<DraftVerse>) => void;
   onUpdateDesign: (patch: Partial<DraftVerse["design"]>) => void;
   onPublished: (verse: VerseRecord) => void;
+  onEntitled: (ent: EntitlementSummary) => void;
+  onRequestUpgrade: (reason: string) => void;
   toast: (msg: string, tone?: "success" | "info" | "error") => void;
 }
 
@@ -73,7 +83,16 @@ const FONT_GROUPS = [
   { id: "modern", label: "Mono" },
 ] as const;
 
-export function RightPanel({ draft, onUpdate, onUpdateDesign, onPublished, toast }: RightPanelProps) {
+export function RightPanel({
+  draft,
+  entitlement,
+  onUpdate,
+  onUpdateDesign,
+  onPublished,
+  onEntitled,
+  onRequestUpgrade,
+  toast,
+}: RightPanelProps) {
   const [tab, setTab] = useState<"backdrop" | "type" | "frame" | "export">("backdrop");
   const [fontGroup, setFontGroup] = useState<string>("editorial");
   const [aiPrompt, setAiPrompt] = useState("");
@@ -84,7 +103,15 @@ export function RightPanel({ draft, onUpdate, onUpdateDesign, onPublished, toast
   const [exporting, setExporting] = useState<string | null>(null);
   const [visibility, setVisibility] = useState<"public" | "unlisted" | "private">("public");
   const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [kitName, setKitName] = useState("");
   const fileRef = useRef<HTMLInputElement | null>(null);
+
+  const hasUnlock = Boolean(entitlement?.hasWatermarkUnlock);
+  const isPro = Boolean(entitlement?.isActivePro);
+  const b = draft.design.backdrop;
+  const selectedPreset =
+    b.type === "preset" ? BACKDROP_PRESETS.find((p) => p.id === b.presetId) : undefined;
+  const usingProPreset = Boolean(selectedPreset?.proOnly);
 
   useEffect(() => {
     if (tab === "backdrop") {
@@ -106,6 +133,7 @@ export function RightPanel({ draft, onUpdate, onUpdateDesign, onPublished, toast
     translation: draft.translation,
     design: d,
     dateLabel,
+    canCustomizeWatermark: hasUnlock,
   };
 
   const handleAiBackdrop = async (promptOverride?: string) => {
@@ -160,6 +188,14 @@ export function RightPanel({ draft, onUpdate, onUpdateDesign, onPublished, toast
 
   const handleDownload = async () => {
     if (!draft.content.trim()) return toast("Write your verse before exporting.", "error");
+    if (exportScale === 2 && !hasUnlock) {
+      onRequestUpgrade("Upgrade to Signature Pass (₹149 once) to export crisp 2160p Ultra-HD artwork.");
+      return;
+    }
+    if (usingProPreset && !hasUnlock) {
+      onRequestUpgrade(`"${selectedPreset?.name}" is part of the exclusive Festival & Shaadi Gold-Foil Pack — unlock all 8 with Signature Pass (₹149 once)!`);
+      return;
+    }
     setExporting("download");
     try {
       const blob = await exportVerseBlob(renderInput, exportFormat, exportScale);
@@ -175,6 +211,10 @@ export function RightPanel({ draft, onUpdate, onUpdateDesign, onPublished, toast
 
   const handleCopyImage = async () => {
     if (!draft.content.trim()) return toast("Write your verse first.", "error");
+    if (usingProPreset && !hasUnlock) {
+      onRequestUpgrade(`"${selectedPreset?.name}" is part of the Festival & Shaadi Gold-Foil Pack — unlock all 8 with Signature Pass (₹149 once)!`);
+      return;
+    }
     setExporting("copyImg");
     try {
       const blob = await exportVerseBlob(renderInput, "image/png", 1);
@@ -193,22 +233,49 @@ export function RightPanel({ draft, onUpdate, onUpdateDesign, onPublished, toast
       toast("Separate stanzas with a blank line to export a carousel.", "info");
       return;
     }
+    if (usingProPreset && !hasUnlock) {
+      onRequestUpgrade(`"${selectedPreset?.name}" is part of the Festival & Shaadi Gold-Foil Pack — unlock all 8 with Signature Pass (₹149 once)!`);
+      return;
+    }
     setExporting("carousel");
     try {
-      for (let i = 0; i < slides.length; i++) {
-        const blob = await exportVerseBlob(
-          {
-            ...renderInput,
-            content: slides[i],
-            translation: i === slides.length - 1 ? renderInput.translation : "",
-            slideBadge: `${i + 1} / ${slides.length}`,
-          },
-          "image/png",
-          1
-        );
-        downloadBlob(blob, `versecraft-slide-${i + 1}-of-${slides.length}.png`);
+      if (hasUnlock) {
+        // Signature / Pro: single clean .ZIP carousel bundle!
+        const entries: Array<{ name: string; data: Uint8Array }> = [];
+        for (let i = 0; i < slides.length; i++) {
+          const blob = await exportVerseBlob(
+            {
+              ...renderInput,
+              content: slides[i],
+              translation: i === slides.length - 1 ? renderInput.translation : "",
+              slideBadge: `${i + 1} / ${slides.length}`,
+            },
+            "image/png",
+            exportScale
+          );
+          entries.push({
+            name: `slide-${String(i + 1).padStart(2, "0")}.png`,
+            data: new Uint8Array(await blob.arrayBuffer()),
+          });
+        }
+        downloadBlob(buildZipBlob(entries), `versecraft-carousel-${slides.length}-slides.zip`);
+        toast(`Downloaded ${slides.length}-slide carousel bundle (.ZIP)!`, "success");
+      } else {
+        for (let i = 0; i < slides.length; i++) {
+          const blob = await exportVerseBlob(
+            {
+              ...renderInput,
+              content: slides[i],
+              translation: i === slides.length - 1 ? renderInput.translation : "",
+              slideBadge: `${i + 1} / ${slides.length}`,
+            },
+            "image/png",
+            1
+          );
+          downloadBlob(blob, `versecraft-slide-${i + 1}-of-${slides.length}.png`);
+        }
+        toast(`Downloaded ${slides.length} carousel slides!`, "success");
       }
-      toast(`Downloaded ${slides.length} matching carousel slides!`, "success");
     } catch {
       toast("Carousel export failed.", "error");
     } finally {
@@ -218,19 +285,71 @@ export function RightPanel({ draft, onUpdate, onUpdateDesign, onPublished, toast
 
   const handleVideo = async () => {
     if (!draft.content.trim()) return toast("Write your verse first.", "error");
+    if (!isPro) {
+      onRequestUpgrade("Watermark-free animated Reel loops (.webm) are included in Atelier Pro (₹299/yr — just ₹25/mo)!");
+      return;
+    }
     if (typeof MediaRecorder === "undefined") {
       toast("Animated export not supported in this browser.", "error");
       return;
     }
     setExporting("video");
     try {
-      const blob = await exportAnimatedWebm(renderInput, 3200);
+      const blob = await exportAnimatedWebm(renderInput, 3600);
       downloadBlob(blob, `versecraft-reel-${Date.now()}.webm`);
-      toast("3-second animated WebM loop saved!", "success");
+      toast("Animated WebM Reel loop saved!", "success");
     } catch {
       toast("Video export unavailable in this browser.", "error");
     } finally {
       setExporting(null);
+    }
+  };
+
+  const handleSaveBrandKit = async () => {
+    if (!hasUnlock) {
+      onRequestUpgrade("Save reusable Brand Kits with your custom @handle, font & palette via Signature Pass (₹149 once)!");
+      return;
+    }
+    if (!kitName.trim()) {
+      toast("Give your Brand Kit a short name.", "error");
+      return;
+    }
+    const existing = entitlement?.brandKits ?? [];
+    const newKit: BrandKit = {
+      id: crypto.randomUUID(),
+      name: kitName.trim().slice(0, 40),
+      authorName: draft.authorName,
+      customSignature: d.customSignature || "",
+      fontId: d.fontId,
+      textColor: d.textColor,
+      accentColor: d.accentColor,
+      template: d.template,
+      backdrop: d.backdrop.type === "upload" ? { type: "preset", presetId: "obsidian-gold" } : d.backdrop,
+    };
+    try {
+      const res = await api.saveBrandKits({
+        customSignature: d.customSignature || "",
+        brandKits: [newKit, ...existing].slice(0, isPro ? 20 : 3),
+      });
+      onEntitled(res.entitlement);
+      setKitName("");
+      toast(`Saved Brand Kit "${newKit.name}"`, "success");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not save Brand Kit.", "error");
+    }
+  };
+
+  const handleDeleteBrandKit = async (id: string) => {
+    const next = (entitlement?.brandKits ?? []).filter((k) => k.id !== id);
+    try {
+      const res = await api.saveBrandKits({
+        customSignature: d.customSignature || "",
+        brandKits: next,
+      });
+      onEntitled(res.entitlement);
+      toast("Brand Kit removed", "info");
+    } catch {
+      toast("Could not delete Brand Kit", "error");
     }
   };
 
@@ -266,6 +385,10 @@ export function RightPanel({ draft, onUpdate, onUpdateDesign, onPublished, toast
 
   const handleNativeShare = async () => {
     if (!draft.content.trim()) return toast("Write a verse first.", "error");
+    if (usingProPreset && !hasUnlock) {
+      onRequestUpgrade(`"${selectedPreset?.name}" is part of the Festival & Shaadi Gold-Foil Pack — unlock all 8 with Signature Pass (₹149 once)!`);
+      return;
+    }
     try {
       const blob = await exportVerseBlob(renderInput, "image/png", 1);
       const file = new File([blob], "versecraft.png", { type: "image/png" });
@@ -417,10 +540,10 @@ export function RightPanel({ draft, onUpdate, onUpdateDesign, onPublished, toast
             {/* Curated procedural fine-art presets */}
             <div className="space-y-2">
               <p className="text-[11px] uppercase tracking-wider" style={{ color: "var(--text-subtle)" }}>
-                Fine-Art Presets (18)
+                Fine-Art Presets (18 Free)
               </p>
               <div className="grid grid-cols-3 gap-1.5">
-                {BACKDROP_PRESETS.map((p) => {
+                {BACKDROP_PRESETS.filter((p) => !p.proOnly).map((p) => {
                   const selected = d.backdrop.type === "preset" && d.backdrop.presetId === p.id;
                   return (
                     <button
@@ -447,6 +570,66 @@ export function RightPanel({ draft, onUpdate, onUpdateDesign, onPublished, toast
                           background: p.isLight ? "rgba(255,255,255,0.65)" : "rgba(0,0,0,0.45)",
                           color: p.isLight ? "#241E18" : "#F4EDE0",
                         }}
+                      >
+                        {p.name}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Exclusive Festival & Wedding Gold-Foil Collection */}
+            <div className="space-y-2 pt-1">
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] uppercase tracking-wider flex items-center gap-1" style={{ color: "var(--accent)" }}>
+                  <Crown className="w-3 h-3" /> Festival &amp; Shaadi (8)
+                </p>
+                {!hasUnlock && (
+                  <button
+                    type="button"
+                    onClick={() => onRequestUpgrade("Unlock all 8 Diwali, Eid, Nikah, Shaadi & Holi gold-foil backdrops with Signature Pass (₹149 once).")}
+                    className="text-[10px] underline cursor-pointer"
+                    style={{ color: "var(--accent)" }}
+                  >
+                    Unlock
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {BACKDROP_PRESETS.filter((p) => p.proOnly).map((p) => {
+                  const selected = d.backdrop.type === "preset" && d.backdrop.presetId === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        onUpdateDesign({
+                          backdrop: { type: "preset", presetId: p.id },
+                          textColor: "#F7E5B7",
+                          accentColor: p.motifColor,
+                          overlayOpacity: 16,
+                          shadowStrength: 42,
+                        });
+                        if (!hasUnlock) {
+                          toast(`Previewing "${p.name}" — Signature Pass unlocks export`, "info");
+                        }
+                      }}
+                      className="relative h-14 rounded-xl overflow-hidden border transition-all cursor-pointer"
+                      style={{
+                        background: `linear-gradient(${p.angle}deg, ${p.base[0]}, ${p.base[1]}, ${p.base[2]})`,
+                        borderColor: selected ? "var(--accent)" : "var(--line)",
+                        boxShadow: selected ? "0 0 0 2px var(--accent-soft)" : "none",
+                      }}
+                    >
+                      {!hasUnlock && (
+                        <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-black/60 flex items-center justify-center">
+                          <Lock className="w-2.5 h-2.5" style={{ color: "var(--accent)" }} />
+                        </span>
+                      )}
+                      <span
+                        className="absolute inset-x-1 bottom-1 text-[9px] font-medium truncate text-center px-1 py-0.5 rounded"
+                        style={{ background: "rgba(0,0,0,0.48)", color: "#F7E5B7" }}
                       >
                         {p.name}
                       </span>
@@ -812,7 +995,6 @@ export function RightPanel({ draft, onUpdate, onUpdateDesign, onPublished, toast
                 { key: "showTitle" as const, label: "Show Poem Title" },
                 { key: "showAuthor" as const, label: "Show Pen Name Attribution" },
                 { key: "showDate" as const, label: "Stamp Folio Date" },
-                { key: "showWatermark" as const, label: "Subtle VerseCraft Signature" },
               ].map((t) => (
                 <label key={t.key} className="flex items-center justify-between py-1.5 text-xs cursor-pointer">
                   <span style={{ color: "var(--text-muted)" }}>{t.label}</span>
@@ -824,6 +1006,121 @@ export function RightPanel({ draft, onUpdate, onUpdateDesign, onPublished, toast
                   />
                 </label>
               ))}
+
+              {/* Custom @handle Signature / Watermark Removal */}
+              <div className="mt-2 p-3 rounded-xl atelier-surface space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold flex items-center gap-1.5">
+                    {hasUnlock ? (
+                      <Crown className="w-3.5 h-3.5" style={{ color: "var(--accent)" }} />
+                    ) : (
+                      <Lock className="w-3.5 h-3.5" style={{ color: "var(--accent)" }} />
+                    )}
+                    Signature / Watermark
+                  </span>
+                  {!hasUnlock && (
+                    <button
+                      type="button"
+                      onClick={() => onRequestUpgrade("Remove the ✦ verseCraft watermark and stamp your own @instagram handle with Signature Pass (₹149 once).")}
+                      className="text-[10px] font-semibold px-2 py-0.5 rounded-full cursor-pointer"
+                      style={{ background: "var(--accent)", color: "var(--accent-ink)" }}
+                    >
+                      Unlock ₹149
+                    </button>
+                  )}
+                </div>
+
+                {hasUnlock ? (
+                  <>
+                    <label className="flex items-center justify-between text-xs cursor-pointer">
+                      <span style={{ color: "var(--text-muted)" }}>Show bottom signature</span>
+                      <input
+                        type="checkbox"
+                        checked={d.showWatermark}
+                        onChange={(e) => onUpdateDesign({ showWatermark: e.target.checked })}
+                        className="accent-[var(--accent)] w-4 h-4 rounded cursor-pointer"
+                      />
+                    </label>
+                    <input
+                      type="text"
+                      value={d.customSignature || ""}
+                      onChange={(e) => onUpdateDesign({ customSignature: e.target.value })}
+                      placeholder="@your_poetry_page (replaces verseCraft)"
+                      maxLength={36}
+                      className="atelier-input w-full px-2.5 py-1.5 text-xs"
+                    />
+                  </>
+                ) : (
+                  <p className="text-[11px] leading-relaxed" style={{ color: "var(--text-subtle)" }}>
+                    Stamp your own <strong style={{ color: "var(--text)" }}>@handle</strong> or export 100% watermark-free — pay ₹149 once, keep forever.
+                  </p>
+                )}
+              </div>
+
+              {/* Saved Brand Kits */}
+              <div className="p-3 rounded-xl atelier-surface space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold">Brand Kits</span>
+                  <span className="text-[10px]" style={{ color: "var(--text-subtle)" }}>
+                    {isPro ? "Unlimited" : hasUnlock ? `${entitlement?.brandKits.length ?? 0}/3` : "Signature+"}
+                  </span>
+                </div>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={kitName}
+                    onChange={(e) => setKitName(e.target.value)}
+                    placeholder="Kit name (e.g. IG Gold)"
+                    className="atelier-input flex-1 px-2.5 py-1.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleSaveBrandKit()}
+                    className="atelier-btn-gold px-2.5 py-1.5 text-xs cursor-pointer"
+                    title="Save current style as Brand Kit"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                {(entitlement?.brandKits ?? []).length > 0 && (
+                  <div className="space-y-1">
+                    {(entitlement?.brandKits ?? []).map((kit) => (
+                      <div
+                        key={kit.id}
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs"
+                        style={{ borderColor: "var(--line)", background: "var(--bg-input)" }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onUpdate({ authorName: kit.authorName });
+                            onUpdateDesign({
+                              customSignature: kit.customSignature,
+                              fontId: kit.fontId,
+                              textColor: kit.textColor,
+                              accentColor: kit.accentColor,
+                              template: kit.template,
+                              backdrop: kit.backdrop,
+                            });
+                            toast(`Applied Brand Kit "${kit.name}"`, "success");
+                          }}
+                          className="flex-1 text-left truncate cursor-pointer flex items-center gap-2"
+                        >
+                          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: kit.accentColor }} />
+                          <span className="truncate">{kit.name}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteBrandKit(kit.id)}
+                          className="p-1 opacity-60 hover:opacity-100 cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </>
         )}
@@ -868,7 +1165,7 @@ export function RightPanel({ draft, onUpdate, onUpdateDesign, onPublished, toast
                       color: exportScale === sc ? "var(--accent)" : "var(--text-muted)",
                     }}
                   >
-                    {sc === 1 ? "Standard (1080p)" : "Ultra 2x (2160p)"}
+                    {sc === 1 ? "Standard (1080p)" : hasUnlock ? "Ultra 2x (2160p)" : "🔒 2160p (Pass)"}
                   </button>
                 ))}
               </div>
@@ -909,7 +1206,7 @@ export function RightPanel({ draft, onUpdate, onUpdateDesign, onPublished, toast
                   className="atelier-btn-ghost py-2 text-[11px] flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Layers className="w-3 h-3" />
-                  Carousel ({slidesCount})
+                  {hasUnlock ? `ZIP (${slidesCount})` : `Carousel (${slidesCount})`}
                 </button>
                 <button
                   type="button"
@@ -917,10 +1214,15 @@ export function RightPanel({ draft, onUpdate, onUpdateDesign, onPublished, toast
                   onClick={handleVideo}
                   className="atelier-btn-ghost py-2 text-[11px] flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  {exporting === "video" ? <Loader2 className="w-3 h-3 animate-spin" /> : <Video className="w-3 h-3" />}
-                  Motion Loop
+                  {exporting === "video" ? <Loader2 className="w-3 h-3 animate-spin" /> : isPro ? <Video className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
+                  {isPro ? "Motion Loop" : "Reel (Pro)"}
                 </button>
               </div>
+            </div>
+
+            {/* Live monetization & setup */}
+            <div className="p-3 rounded-xl border text-[11px] leading-relaxed" style={{ borderColor: "var(--line)", color: "var(--text-subtle)" }}>
+              Tip: Need custom branding? Tap <strong style={{ color: "var(--accent)" }}>Pass ₹149</strong> in the top bar for watermark removal, custom <strong>@handle</strong> stamps &amp; Festival Gold-Foil packs.
             </div>
 
             {/* Publish to Cloudflare D1 + Vectorize + KV OG Share Card */}

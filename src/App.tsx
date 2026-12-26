@@ -5,6 +5,7 @@ import {
   CalendarDays,
   Command,
   Compass,
+  Crown,
   Feather,
   Moon,
   Radio,
@@ -15,6 +16,7 @@ import { defaultDesign } from "@shared/catalog";
 import type {
   DailyVerseRecord,
   DraftVerse,
+  EntitlementSummary,
   ThemeId,
   UserProfile,
   VerseRecord,
@@ -35,6 +37,7 @@ import { BrandMark } from "@/components/ui/BrandMark";
 import { ToastStack, type ToastItem } from "@/components/ui/Toast";
 import { VerseModal } from "@/components/ui/VerseModal";
 import { AuthModal } from "@/components/ui/AuthModal";
+import { UpgradeModal } from "@/components/ui/UpgradeModal";
 import { CommandPalette, type NavTab } from "@/components/ui/CommandPalette";
 import { StudioPage } from "@/pages/StudioPage";
 import { DiscoverPage } from "@/pages/DiscoverPage";
@@ -70,6 +73,8 @@ export function App() {
   const [modalVerse, setModalVerse] = useState<VerseRecord | null>(null);
   const [versesPatch, setVersesPatch] = useState<VerseRecord | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [upgradeReason, setUpgradeReason] = useState<string | undefined>(undefined);
   const [cmdOpen, setCmdOpen] = useState(false);
 
   // Undo / Redo history for Studio edits
@@ -85,8 +90,14 @@ export function App() {
     window.setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 3200);
   }, []);
 
-  // Load session + deep-link verse (/v/:slug) on initial boot
+  // Load session + capture optional referral code + deep-link verse (/v/:slug) on initial boot
   useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    const refCode = sp.get("ref");
+    if (refCode && /^[a-zA-Z0-9-]{3,32}$/.test(refCode)) {
+      localStorage.setItem("vc_ref_code", refCode.toLowerCase());
+    }
+
     api.me().then((res) => setUser(res.user)).catch(() => {});
 
     const path = window.location.pathname;
@@ -115,6 +126,7 @@ export function App() {
       } else if (e.key === "Escape") {
         setCmdOpen(false);
         setAuthOpen(false);
+        setUpgradeOpen(false);
         setModalVerse(null);
       } else if (nav === "studio" && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
         const target = e.target as HTMLElement | null;
@@ -223,6 +235,15 @@ export function App() {
     recordWritingDay();
     toast("Saved to your Library drafts!", "success");
   };
+
+  const handleEntitled = useCallback((ent: EntitlementSummary) => {
+    setUser((prev) => (prev ? { ...prev, entitlement: ent } : prev));
+  }, []);
+
+  const openUpgrade = useCallback((reason?: string) => {
+    setUpgradeReason(reason);
+    setUpgradeOpen(true);
+  }, []);
 
   const handleToggleTheme = () => {
     const next = uiTheme === "dark" ? "light" : "dark";
@@ -341,6 +362,26 @@ export function App() {
           </button>
           <button
             type="button"
+            onClick={() => openUpgrade()}
+            title="VerseCraft Creator Pass & AI Credits"
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer transition-all hover:opacity-90"
+            style={{
+              background: user?.entitlement?.isActivePro ? "var(--accent-soft)" : "var(--accent)",
+              color: user?.entitlement?.isActivePro ? "var(--accent)" : "var(--accent-ink)",
+              border: user?.entitlement?.isActivePro ? "1px solid var(--accent)" : "none",
+            }}
+          >
+            <Crown className="w-3 h-3" />
+            <span className="hidden sm:inline">
+              {user?.entitlement?.isActivePro
+                ? "Pro"
+                : user?.entitlement?.tier === "starter"
+                ? "Signature"
+                : "Pass ₹149"}
+            </span>
+          </button>
+          <button
+            type="button"
             onClick={() => setAuthOpen(true)}
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium cursor-pointer hover:bg-[var(--bg-hover)] transition-colors"
             style={{ borderColor: user ? "var(--accent)" : "var(--line)", color: "var(--text)" }}
@@ -370,6 +411,7 @@ export function App() {
         {nav === "studio" && (
           <StudioPage
             draft={draft}
+            entitlement={user?.entitlement ?? null}
             onUpdate={handleUpdate}
             onUpdateDesign={handleUpdateDesign}
             onApplyTheme={handleApplyTheme}
@@ -378,6 +420,8 @@ export function App() {
               setModalVerse(verse);
               setDrafts(saveDraftToList({ ...draft, cloudId: verse.id, cloudSlug: verse.slug }));
             }}
+            onEntitled={handleEntitled}
+            onRequestUpgrade={openUpgrade}
             canUndo={historyMeta.canUndo}
             canRedo={historyMeta.canRedo}
             onUndo={handleUndo}
@@ -495,6 +539,16 @@ export function App() {
         user={user}
         onClose={() => setAuthOpen(false)}
         onAuthenticated={setUser}
+        toast={toast}
+      />
+
+      <UpgradeModal
+        open={upgradeOpen}
+        user={user}
+        reason={upgradeReason}
+        onClose={() => setUpgradeOpen(false)}
+        onRequestAuth={() => setAuthOpen(true)}
+        onEntitled={handleEntitled}
         toast={toast}
       />
 
