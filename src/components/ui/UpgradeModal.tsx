@@ -57,6 +57,7 @@ interface UpgradeModalProps {
   reason?: string;
   onClose: () => void;
   onRequestAuth: () => void;
+  onAuthenticated: (user: UserProfile) => void;
   onEntitled: (ent: EntitlementSummary) => void;
   toast: (msg: string, tone?: "success" | "info" | "error") => void;
 }
@@ -67,12 +68,19 @@ export function UpgradeModal({
   reason,
   onClose,
   onRequestAuth,
+  onAuthenticated,
   onEntitled,
   toast,
 }: UpgradeModalProps) {
   const [busyPlan, setBusyPlan] = useState<PlanId | null>(null);
   const [isTestMode, setIsTestMode] = useState(true);
   const [copiedRef, setCopiedRef] = useState(false);
+  // Seamless 1-step inline signup when a guest clicks Upgrade
+  const [pendingPlan, setPendingPlan] = useState<PlanId | null>(null);
+  const [quickHandle, setQuickHandle] = useState("");
+  const [quickName, setQuickName] = useState("");
+  const [quickPass, setQuickPass] = useState("");
+  const [savedKeyHint, setSavedKeyHint] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -91,14 +99,7 @@ export function UpgradeModal({
     ? `${window.location.origin}/?ref=${encodeURIComponent(ent.referralCode)}`
     : "";
 
-  const startCheckout = async (planId: PlanId) => {
-    if (!user) {
-      toast("Claim your free pen name first so we can link your pass!", "info");
-      onClose();
-      onRequestAuth();
-      return;
-    }
-
+  const launchCheckoutForUser = async (planId: PlanId, activeUser: UserProfile) => {
     setBusyPlan(planId);
     try {
       const savedRef = localStorage.getItem("vc_ref_code") || undefined;
@@ -117,7 +118,7 @@ export function UpgradeModal({
         name: "VerseCraft Atelier",
         description: `${order.plan.name} (${order.plan.billingLabel})`,
         order_id: order.orderId,
-        prefill: { name: user.displayName },
+        prefill: { name: activeUser.displayName },
         theme: { color: "#D4A853" },
         handler: async (resp) => {
           try {
@@ -138,6 +139,40 @@ export function UpgradeModal({
       rzp.open();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Checkout failed to start.", "error");
+      setBusyPlan(null);
+    }
+  };
+
+  const startCheckout = async (planId: PlanId) => {
+    if (!user) {
+      setPendingPlan(planId);
+      return;
+    }
+    await launchCheckoutForUser(planId, user);
+  };
+
+  const submitQuickSignupAndPay = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingPlan) return;
+    setBusyPlan(pendingPlan);
+    try {
+      const refCode = localStorage.getItem("vc_ref_code") || undefined;
+      const res = await api.register({
+        handle: quickHandle,
+        displayName: quickName || quickHandle,
+        password: quickPass,
+        referralCode: refCode,
+      });
+      onAuthenticated(res.user);
+      if (res.recoveryCode) {
+        setSavedKeyHint(res.recoveryCode);
+      }
+      const planToBuy = pendingPlan;
+      setPendingPlan(null);
+      setQuickPass("");
+      await launchCheckoutForUser(planToBuy, res.user);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not create pen name.", "error");
       setBusyPlan(null);
     }
   };
@@ -216,6 +251,97 @@ export function UpgradeModal({
                 <span style={{ color: "var(--text-muted)" }}>
                   Bonus AI Credits: <strong style={{ color: "var(--text)" }}>{ent.aiCredits}</strong>
                 </span>
+              </div>
+            )}
+
+            {/* Seamless inline 1-step guest signup right before Razorpay UPI */}
+            {pendingPlan && !user && (
+              <form
+                onSubmit={submitQuickSignupAndPay}
+                className="p-4 rounded-2xl border space-y-3"
+                style={{ borderColor: "var(--accent)", background: "var(--accent-soft)" }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold">
+                    Quick step: claim a pen name to attach your{" "}
+                    <span style={{ color: "var(--accent)" }}>
+                      {PLANS.find((p) => p.id === pendingPlan)?.name}
+                    </span>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingPlan(null);
+                      onClose();
+                      onRequestAuth();
+                    }}
+                    className="text-[11px] underline cursor-pointer"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    Already have one? Sign in
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    required
+                    value={quickHandle}
+                    onChange={(e) => setQuickHandle(e.target.value)}
+                    placeholder="Handle (e.g. aarav_writes)"
+                    className="atelier-input px-3 py-2 text-xs"
+                  />
+                  <input
+                    required
+                    value={quickName}
+                    onChange={(e) => setQuickName(e.target.value)}
+                    placeholder="Pen name / Takhallus"
+                    className="atelier-input px-3 py-2 text-xs"
+                  />
+                  <input
+                    required
+                    type="password"
+                    minLength={6}
+                    value={quickPass}
+                    onChange={(e) => setQuickPass(e.target.value)}
+                    placeholder="Passcode (min 6 chars)"
+                    className="atelier-input px-3 py-2 text-xs"
+                  />
+                </div>
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPendingPlan(null)}
+                    className="atelier-btn-ghost px-3 py-1.5 text-xs cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busyPlan !== null}
+                    className="atelier-btn-gold px-4 py-1.5 text-xs flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {busyPlan !== null && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    Create &amp; Pay with UPI →
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {savedKeyHint && (
+              <div className="p-3 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2" style={{ borderColor: "var(--accent)", background: "var(--bg-input)" }}>
+                <span>
+                  Save your recovery key: <strong className="font-mono">{savedKeyHint}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(savedKeyHint);
+                    toast("Recovery key copied!", "success");
+                  }}
+                  className="text-[11px] underline cursor-pointer"
+                  style={{ color: "var(--accent)" }}
+                >
+                  Copy Key
+                </button>
               </div>
             )}
 

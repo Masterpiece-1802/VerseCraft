@@ -49,7 +49,11 @@ A museum-grade creative studio, multilingual community anthology, and live poetr
 ### SEO, Rich Results & PWA
 - Google Search Console verified (`google-site-verification`)
 - Dynamic **`/sitemap.xml`** (lists homepage + all public D1 verses) and **`/robots.txt`**
-- **JSON-LD Schema.org** structured data (`WebSite` with `SearchAction` + `WebApplication` with INR `Offer` catalog on `/`, `CreativeWork` + `BreadcrumbList` on `/v/:slug`)
+- **Public Poet Profiles (`/u/:handle`):** Shareable link-in-bio page with bio, Verified Gold `✦ Pro` badge, verse count, total applause, and `ProfilePage` JSON-LD schema
+- **Passcode Recovery & Hardening:** One-time `VC-XXXX-XXXX-XXXX` recovery codes (SHA-256 hashed in D1), hibernation-safe verified WebSocket identities & cooldowns in Live Mehfil, rate-limited publishing/remixes, admin-token-protected embedding sync, and offline-capable PWA Service Worker (`public/sw.js`)
+- **Custom Fonts (`.ttf`/`.otf`/`.woff2`):** Client-side `FontFace` loader inside the Studio (`₹0` server cost) for Signature/Pro creators
+- **WhatsApp-ready WebP OG cards:** Pre-rendered `1200×630` WebP social previews for all 18 curated verses (`public/og/`) plus dynamic KV thumbnails on newly published verses
+- **JSON-LD Schema.org** structured data (`WebSite` with `SearchAction` + `WebApplication` with INR `Offer` catalog on `/`, `CreativeWork` + `BreadcrumbList` on `/v/:slug`, `ProfilePage` on `/u/:handle`)
 - **Razorpay Live-Mode compliance routes** with SSR metadata & `<noscript>` content: `/pricing`, `/terms`, `/privacy`, `/refunds`, `/contact`
 - Security headers via `public/_headers` + Worker middleware (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`)
 - Server-side Open Graph, Twitter Card, canonical URL, and semantic `<noscript><article>` injection on every `/v/:slug` share link

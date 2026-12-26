@@ -4,6 +4,7 @@ declare global {
     RAZORPAY_KEY_ID?: string;
     RAZORPAY_KEY_SECRET?: string;
     RAZORPAY_WEBHOOK_SECRET?: string;
+    ADMIN_TOKEN?: string;
   }
 }
 

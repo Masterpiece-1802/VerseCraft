@@ -86,6 +86,8 @@ export function MehfilPage({ user, activeDraft, toast }: MehfilPageProps) {
           }
         } else if (data.type === "presence") {
           setOnline(data.online ?? 1);
+        } else if (data.type === "error" && data.error) {
+          toast(data.error, "error");
         }
       } catch {
         // Ignore malformed frame
@@ -114,7 +116,6 @@ export function MehfilPage({ user, activeDraft, toast }: MehfilPageProps) {
       JSON.stringify({
         type: "verse",
         authorName: penName.trim() || user?.displayName || "Guest Poet",
-        authorHandle: user?.handle || null,
         avatarColor: user?.avatarColor || "#D4A853",
         title: title.trim(),
         content,
@@ -253,6 +254,15 @@ export function MehfilPage({ user, activeDraft, toast }: MehfilPageProps) {
                       {m.authorName.slice(0, 1).toUpperCase()}
                     </span>
                     <span className="font-medium">{m.authorName}</span>
+                    {m.authorTier === "pro" && (
+                      <span
+                        title="Atelier Pro Poet"
+                        className="text-[9px] font-bold px-1.5 py-0.5 rounded-full uppercase tracking-wider"
+                        style={{ background: "var(--accent)", color: "var(--accent-ink)" }}
+                      >
+                        ✦ Pro
+                      </span>
+                    )}
                     {m.authorHandle && <span className="opacity-60">@{m.authorHandle}</span>}
                   </div>
                   <span className="text-[10px] opacity-55">

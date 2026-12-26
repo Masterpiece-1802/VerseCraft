@@ -549,7 +549,9 @@ export async function renderVerseCanvas(
   const displayVerse = d.uppercase ? contentText.toUpperCase() : contentText;
   const script = detectScript(displayVerse);
   const isRtl = script === "arabic";
-  const fontMeta = getFontMeta(d.fontId);
+  const fontMeta = d.fontId.startsWith("custom:")
+    ? { id: d.fontId, name: "Custom Font", family: `'${d.fontId.slice(7)}', Georgia, serif`, group: "editorial" as const, sample: "", script: "latin" as const }
+    : getFontMeta(d.fontId);
   const transFontMeta = getFontMeta(d.translationFontId || "Lora");
 
   if (d.template === "editorial" || d.template === "typewriter") {

@@ -3,6 +3,8 @@ import { z } from "zod";
 import { detectScript } from "@shared/catalog";
 import type { VerseDesign } from "@shared/types";
 import {
+  checkRateLimit,
+  getClientIp,
   getSessionUser,
   logError,
   mapVerseRow,
@@ -11,7 +13,22 @@ import {
   type VerseDbRow,
 } from "../utils";
 import { embedText, upsertVerseVector } from "../ai";
+import { resolveEffectiveTier, safeEqualHex } from "../entitlements";
 import { getOrCreateAnonId } from "./auth";
+
+interface VerseJoinedRow extends VerseDbRow {
+  ent_tier?: string | null;
+  ent_expires_at?: number | null;
+}
+
+function mapJoinedVerse(
+  r: VerseJoinedRow,
+  extras: { liked?: boolean; bookmarked?: boolean; similarityScore?: number } = {}
+) {
+  const mapped = mapVerseRow(r, extras);
+  mapped.authorTier = r.ent_tier ? resolveEffectiveTier(r.ent_tier, r.ent_expires_at ?? null) : "free";
+  return mapped;
+}
 
 const createVerseSchema = z.object({
   title: z.string().trim().max(100).optional().default(""),
@@ -94,12 +111,19 @@ verseRoutes.get("/", async (c) => {
       : "(v.likes_count * 3 + v.bookmarks_count * 4 + v.views_count * 0.1 + v.is_featured * 100) DESC, v.created_at DESC";
 
   const rows = await c.env.DB.prepare(
-    `SELECT v.* FROM verses v ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`
+    `SELECT v.*, e.tier AS ent_tier, e.expires_at AS ent_expires_at
+     FROM verses v
+     LEFT JOIN entitlements e ON e.user_id = v.author_id
+     ${where}
+     ORDER BY ${orderBy}
+     LIMIT ? OFFSET ?`
   )
-    .bind(...params, limit, offset)
-    .all<VerseDbRow>();
+    .bind(...params, limit + 1, offset)
+    .all<VerseJoinedRow>();
 
-  const list = rows.results || [];
+  const rawList = rows.results || [];
+  const hasMore = rawList.length > limit;
+  const list = hasMore ? rawList.slice(0, limit) : rawList;
   let likedIds = new Set<string>();
   let bookmarkedIds = new Set<string>();
 
@@ -125,11 +149,13 @@ verseRoutes.get("/", async (c) => {
 
   return c.json({
     verses: list.map((r) =>
-      mapVerseRow(r, {
+      mapJoinedVerse(r, {
         liked: likedIds.has(r.id),
         bookmarked: bookmarkedIds.has(r.id),
       })
     ),
+    hasMore,
+    nextOffset: hasMore ? offset + limit : null,
   });
 });
 
@@ -166,10 +192,13 @@ verseRoutes.get("/semantic-search", async (c) => {
     const placeholders = ids.map(() => "?").join(",");
 
     const rows = await c.env.DB.prepare(
-      `SELECT * FROM verses WHERE visibility = 'public' AND id IN (${placeholders})`
+      `SELECT v.*, e.tier AS ent_tier, e.expires_at AS ent_expires_at
+       FROM verses v
+       LEFT JOIN entitlements e ON e.user_id = v.author_id
+       WHERE v.visibility = 'public' AND v.id IN (${placeholders})`
     )
       .bind(...ids)
-      .all<VerseDbRow>();
+      .all<VerseJoinedRow>();
 
     const user = await getSessionUser(c.req.raw, c.env.DB);
     const { actorId } = user ? { actorId: `user:${user.id}` } : getOrCreateAnonId(c.req.raw);
@@ -182,7 +211,7 @@ verseRoutes.get("/semantic-search", async (c) => {
 
     const sorted = (rows.results || [])
       .map((r) =>
-        mapVerseRow(r, {
+        mapJoinedVerse(r, {
           liked: likedIds.has(r.id),
           similarityScore: Math.round((scoreMap.get(r.id) || 0) * 100),
         })
@@ -198,9 +227,14 @@ verseRoutes.get("/semantic-search", async (c) => {
 
 verseRoutes.get("/:slug", async (c) => {
   const slug = c.req.param("slug");
-  const row = await c.env.DB.prepare("SELECT * FROM verses WHERE slug = ? OR id = ?")
+  const row = await c.env.DB.prepare(
+    `SELECT v.*, e.tier AS ent_tier, e.expires_at AS ent_expires_at
+     FROM verses v
+     LEFT JOIN entitlements e ON e.user_id = v.author_id
+     WHERE v.slug = ? OR v.id = ?`
+  )
     .bind(slug, slug)
-    .first<VerseDbRow>();
+    .first<VerseJoinedRow>();
 
   if (!row) return c.json({ error: "Verse not found." }, 404);
 
@@ -225,11 +259,16 @@ verseRoutes.get("/:slug", async (c) => {
         .first())
     : false;
 
-  return c.json({ verse: mapVerseRow(row, { liked, bookmarked }) });
+  return c.json({ verse: mapJoinedVerse(row, { liked, bookmarked }) });
 });
 
 verseRoutes.post("/", async (c) => {
   const user = await getSessionUser(c.req.raw, c.env.DB);
+  const ip = getClientIp(c.req.raw);
+  const rl = await checkRateLimit(c.env, user ? `pub:u:${user.id}` : `pub:ip:${ip}`, 20, 3_600_000);
+  if (!rl.allowed) {
+    return c.json({ error: "Publishing rate limit reached for this hour (20/hr). Please wait a moment." }, 429);
+  }
   const parsed = createVerseSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
     return c.json({ error: parsed.error.issues[0]?.message || "Invalid verse data." }, 400);
@@ -336,6 +375,8 @@ verseRoutes.delete("/:id", async (c) => {
 
 verseRoutes.post("/:id/like", async (c) => {
   const id = c.req.param("id");
+  const exists = await c.env.DB.prepare("SELECT id FROM verses WHERE id = ?").bind(id).first();
+  if (!exists) return c.json({ error: "Verse not found." }, 404);
   const user = await getSessionUser(c.req.raw, c.env.DB);
   const anon = user ? null : getOrCreateAnonId(c.req.raw);
   const actorId = user ? `user:${user.id}` : anon!.actorId;
@@ -368,6 +409,8 @@ verseRoutes.post("/:id/bookmark", async (c) => {
   const user = await getSessionUser(c.req.raw, c.env.DB);
   if (!user) return c.json({ error: "Sign in to bookmark verses across devices." }, 401);
   const id = c.req.param("id");
+  const exists = await c.env.DB.prepare("SELECT id FROM verses WHERE id = ?").bind(id).first();
+  if (!exists) return c.json({ error: "Verse not found." }, 404);
 
   const existing = await c.env.DB.prepare("SELECT 1 FROM bookmarks WHERE user_id = ? AND verse_id = ?")
     .bind(user.id, id)
@@ -393,13 +436,21 @@ verseRoutes.post("/:id/bookmark", async (c) => {
 });
 
 verseRoutes.post("/:id/remix", async (c) => {
+  const ip = getClientIp(c.req.raw);
+  const rl = await checkRateLimit(c.env, `remix:ip:${ip}`, 60, 3_600_000);
+  if (!rl.allowed) return c.json({ error: "Too many remix requests." }, 429);
   const id = c.req.param("id");
   await c.env.DB.prepare("UPDATE verses SET remixes_count = remixes_count + 1 WHERE id = ?").bind(id).run();
   return c.json({ ok: true });
 });
 
-/** Re-indexes any verses not yet synced into Vectorize (called once post-seed or admin check) */
+/** Admin-protected embedding sync (requires X-Admin-Token matching Worker secret ADMIN_TOKEN) */
 verseRoutes.post("/admin/sync-embeddings", async (c) => {
+  const expected = c.env.ADMIN_TOKEN;
+  const provided = c.req.header("x-admin-token") || "";
+  if (!expected || !provided || !safeEqualHex(provided, expected)) {
+    return c.json({ error: "Forbidden." }, 403);
+  }
   const unsynced = await c.env.DB.prepare(
     "SELECT id, title, content, translation, theme, language, tags_json FROM verses WHERE visibility = 'public' AND embedding_synced = 0 LIMIT 20"
   ).all<{

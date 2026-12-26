@@ -104,7 +104,9 @@ export function RightPanel({
   const [visibility, setVisibility] = useState<"public" | "unlisted" | "private">("public");
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [kitName, setKitName] = useState("");
+  const [customFonts, setCustomFonts] = useState<Array<{ id: string; name: string; family: string }>>([]);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const fontFileRef = useRef<HTMLInputElement | null>(null);
 
   const hasUnlock = Boolean(entitlement?.hasWatermarkUnlock);
   const isPro = Boolean(entitlement?.isActivePro);
@@ -155,6 +157,28 @@ export function RightPanel({
       toast(e instanceof Error ? e.message : "Could not generate backdrop.", "error");
     } finally {
       setAiGenerating(false);
+    }
+  };
+
+  const handleFontUpload = async (file: File | undefined) => {
+    if (!file) return;
+    if (!hasUnlock) {
+      onRequestUpgrade("Upload custom .ttf / .otf / .woff2 calligraphy fonts with Signature Pass (₹149 once)!");
+      return;
+    }
+    try {
+      const cleanName = file.name.replace(/\.(ttf|otf|woff2?)$/i, "").replace(/[^a-zA-Z0-9 ]/g, " ").trim().slice(0, 28) || "Custom Font";
+      const family = `VC_${Date.now().toString(36)}`;
+      const buf = await file.arrayBuffer();
+      const face = new FontFace(family, buf);
+      await face.load();
+      document.fonts.add(face);
+      const id = `custom:${family}`;
+      setCustomFonts((prev) => [{ id, name: cleanName, family: `'${family}', Georgia, serif` }, ...prev].slice(0, 6));
+      onUpdateDesign({ fontId: id });
+      toast(`Loaded custom font "${cleanName}" locally (instant · ₹0 server cost)`, "success");
+    } catch {
+      toast("Could not load font file. Try a valid .ttf, .otf, or .woff2.", "error");
     }
   };
 
@@ -752,6 +776,45 @@ export function RightPanel({
                   </button>
                 );
               })}
+              {customFonts.map((cf) => (
+                <button
+                  key={cf.id}
+                  type="button"
+                  onClick={() => onUpdateDesign({ fontId: cf.id })}
+                  className="w-full p-2.5 rounded-xl border text-left flex items-center justify-between cursor-pointer"
+                  style={{
+                    borderColor: d.fontId === cf.id ? "var(--accent)" : "var(--line)",
+                    background: d.fontId === cf.id ? "var(--accent-soft)" : "var(--bg-input)",
+                  }}
+                >
+                  <p className="text-sm truncate" style={{ fontFamily: cf.family }}>{cf.name} (Custom)</p>
+                  {d.fontId === cf.id && <Check className="w-4 h-4 shrink-0" style={{ color: "var(--accent)" }} />}
+                </button>
+              ))}
+            </div>
+
+            <div>
+              <input
+                ref={fontFileRef}
+                type="file"
+                accept=".ttf,.otf,.woff,.woff2"
+                className="hidden"
+                onChange={(e) => void handleFontUpload(e.target.files?.[0])}
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  if (!hasUnlock) {
+                    onRequestUpgrade("Upload your own .ttf / .otf / .woff2 calligraphy fonts with Signature Pass (₹149 once)!");
+                    return;
+                  }
+                  fontFileRef.current?.click();
+                }}
+                className="atelier-btn-ghost w-full py-1.5 text-[11px] flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                {hasUnlock ? <Upload className="w-3 h-3" /> : <Lock className="w-3 h-3" style={{ color: "var(--accent)" }} />}
+                Upload Custom Font (.ttf / .otf)
+              </button>
             </div>
 
             {/* Alignment & Formatting */}

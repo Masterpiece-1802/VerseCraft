@@ -1,6 +1,15 @@
 import { DurableObject } from "cloudflare:workers";
-import type { MehfilMessage, MehfilServerEvent, ThemeId } from "@shared/types";
+import type { MehfilMessage, MehfilServerEvent, PlanTier, ThemeId } from "@shared/types";
 import { logError } from "./utils";
+
+interface SocketIdentity {
+  room: string;
+  verifiedHandle: string | null;
+  verifiedName: string | null;
+  verifiedAvatar: string | null;
+  verifiedTier: PlanTier;
+  lastPostAt: number;
+}
 
 const ALLOWED_REACTIONS = new Set(["wahwah", "irshad", "kyabaat", "heart", "subhan"]);
 const MAX_ROOM_MESSAGES = 60;
@@ -78,6 +87,7 @@ export class MehfilRoom extends DurableObject<Env> {
           room TEXT NOT NULL,
           author_name TEXT NOT NULL,
           author_handle TEXT,
+          author_tier TEXT NOT NULL DEFAULT 'free',
           avatar_color TEXT NOT NULL,
           title TEXT NOT NULL,
           content TEXT NOT NULL,
@@ -89,6 +99,11 @@ export class MehfilRoom extends DurableObject<Env> {
           created_at INTEGER NOT NULL
         );
       `);
+      try {
+        this.sql.exec("ALTER TABLE messages ADD COLUMN author_tier TEXT NOT NULL DEFAULT 'free';");
+      } catch {
+        // Column already exists on newer room SQLite databases
+      }
     });
   }
 
@@ -99,6 +114,7 @@ export class MehfilRoom extends DurableObject<Env> {
         room: string;
         author_name: string;
         author_handle: string | null;
+        author_tier?: string | null;
         avatar_color: string;
         title: string;
         content: string;
@@ -120,6 +136,7 @@ export class MehfilRoom extends DurableObject<Env> {
       room: r.room,
       authorName: r.author_name,
       authorHandle: r.author_handle,
+      authorTier: (r.author_tier || "free") as PlanTier,
       avatarColor: r.avatar_color,
       title: r.title,
       content: r.content,
@@ -183,6 +200,17 @@ export class MehfilRoom extends DurableObject<Env> {
       const server = pair[1];
       this.ctx.acceptWebSocket(server, [room]);
 
+      // Store Worker-verified identity in hibernation-safe WebSocket attachment (prevents spoofing!)
+      const identity: SocketIdentity = {
+        room,
+        verifiedHandle: request.headers.get("x-vc-handle") || null,
+        verifiedName: request.headers.get("x-vc-display") || null,
+        verifiedAvatar: request.headers.get("x-vc-avatar") || null,
+        verifiedTier: ((request.headers.get("x-vc-tier") || "free") as PlanTier),
+        lastPostAt: 0,
+      };
+      server.serializeAttachment(identity);
+
       const initPayload: MehfilServerEvent = {
         type: "init",
         room,
@@ -216,26 +244,53 @@ export class MehfilRoom extends DurableObject<Env> {
       const data = JSON.parse(text) as Record<string, unknown>;
       const tags = this.ctx.getTags(ws);
       const room = tags[0] || "grand-mehfil";
+      const attachment = (ws.deserializeAttachment() as SocketIdentity | null) ?? {
+        room,
+        verifiedHandle: null,
+        verifiedName: null,
+        verifiedAvatar: null,
+        verifiedTier: "free" as PlanTier,
+        lastPostAt: 0,
+      };
 
       if (data.type === "verse") {
+        // Anti-spam cooldown: 1 verse per 3 seconds per connection
+        const now = Date.now();
+        if (now - attachment.lastPostAt < 3000) {
+          ws.send(JSON.stringify({ type: "error", error: "Please pause a moment before reciting again." } satisfies MehfilServerEvent));
+          return;
+        }
+        attachment.lastPostAt = now;
+        ws.serializeAttachment(attachment);
+
         const content = String(data.content || "").trim().slice(0, 800);
         if (!content) return;
-        const authorName = String(data.authorName || "Guest Poet").trim().slice(0, 40) || "Guest Poet";
-        const authorHandle = typeof data.authorHandle === "string" ? data.authorHandle.slice(0, 32) : null;
-        const avatarColor = /^#[0-9a-fA-F]{6}$/.test(String(data.avatarColor || "")) ? String(data.avatarColor) : "#D4A853";
+        // Signed-in users always use verified server identity; guests never get handles or Pro badges!
+        const authorName =
+          attachment.verifiedName ||
+          String(data.authorName || "Guest Poet").trim().slice(0, 40) ||
+          "Guest Poet";
+        const authorHandle = attachment.verifiedHandle;
+        const authorTier: PlanTier = attachment.verifiedTier;
+        const avatarColor =
+          attachment.verifiedAvatar && /^#[0-9a-fA-F]{6}$/.test(attachment.verifiedAvatar)
+            ? attachment.verifiedAvatar
+            : /^#[0-9a-fA-F]{6}$/.test(String(data.avatarColor || ""))
+            ? String(data.avatarColor)
+            : "#D4A853";
         const title = String(data.title || "").trim().slice(0, 80);
         const theme = String(data.theme || "nocturne").slice(0, 20) as ThemeId;
         const fontId = String(data.fontId || "CormorantGaramond").slice(0, 40);
         const accentColor = /^#[0-9a-fA-F]{6}$/.test(String(data.accentColor || "")) ? String(data.accentColor) : "#D4A853";
         const backdropPresetId = String(data.backdropPresetId || "obsidian-gold").slice(0, 40);
         const id = crypto.randomUUID();
-        const createdAt = Date.now();
+        const createdAt = now;
         const reactions: Record<string, number> = {};
 
         this.sql.exec(
-          `INSERT INTO messages (id, room, author_name, author_handle, avatar_color, title, content, theme, font_id, accent_color, backdrop_preset_id, reactions_json, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          id, room, authorName, authorHandle, avatarColor, title, content, theme, fontId, accentColor, backdropPresetId, "{}", createdAt
+          `INSERT INTO messages (id, room, author_name, author_handle, author_tier, avatar_color, title, content, theme, font_id, accent_color, backdrop_preset_id, reactions_json, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          id, room, authorName, authorHandle, authorTier, avatarColor, title, content, theme, fontId, accentColor, backdropPresetId, "{}", createdAt
         );
 
         // Trim older messages beyond cap
@@ -251,6 +306,7 @@ export class MehfilRoom extends DurableObject<Env> {
           room,
           authorName,
           authorHandle,
+          authorTier,
           avatarColor,
           title,
           content,

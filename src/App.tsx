@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   BookOpen,
@@ -7,6 +7,7 @@ import {
   Compass,
   Crown,
   Feather,
+  Loader2,
   Moon,
   Radio,
   Sun,
@@ -37,14 +38,25 @@ import { BrandMark } from "@/components/ui/BrandMark";
 import { ToastStack, type ToastItem } from "@/components/ui/Toast";
 import { VerseModal } from "@/components/ui/VerseModal";
 import { AuthModal } from "@/components/ui/AuthModal";
-import { UpgradeModal } from "@/components/ui/UpgradeModal";
 import { PolicyModal, type PolicySlug } from "@/components/ui/PolicyModal";
 import { CommandPalette, type NavTab } from "@/components/ui/CommandPalette";
 import { StudioPage } from "@/pages/StudioPage";
-import { DiscoverPage } from "@/pages/DiscoverPage";
-import { LibraryPage } from "@/pages/LibraryPage";
-import { MehfilPage } from "@/pages/MehfilPage";
-import { DailyPage } from "@/pages/DailyPage";
+
+// Code-split secondary views & Upgrade modal so initial Studio loads ultra-fast on 4G mobile
+const DiscoverPage = lazy(() => import("@/pages/DiscoverPage").then((m) => ({ default: m.DiscoverPage })));
+const LibraryPage = lazy(() => import("@/pages/LibraryPage").then((m) => ({ default: m.LibraryPage })));
+const MehfilPage = lazy(() => import("@/pages/MehfilPage").then((m) => ({ default: m.MehfilPage })));
+const DailyPage = lazy(() => import("@/pages/DailyPage").then((m) => ({ default: m.DailyPage })));
+const ProfilePage = lazy(() => import("@/pages/ProfilePage").then((m) => ({ default: m.ProfilePage })));
+const UpgradeModal = lazy(() => import("@/components/ui/UpgradeModal").then((m) => ({ default: m.UpgradeModal })));
+
+function PageLoader() {
+  return (
+    <div className="flex-1 flex items-center justify-center py-28">
+      <Loader2 className="w-6 h-6 animate-spin" style={{ color: "var(--accent)" }} />
+    </div>
+  );
+}
 
 const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: typeof Feather }> = [
   { id: "studio", label: "Studio", icon: Feather },
@@ -80,6 +92,10 @@ export function App() {
     const p = window.location.pathname.replace(/^\//, "");
     return ["terms", "privacy", "refunds", "contact"].includes(p) ? (p as PolicySlug) : null;
   });
+  const [poetHandle, setPoetHandle] = useState<string | null>(() => {
+    const p = window.location.pathname;
+    return p.startsWith("/u/") ? p.slice(3).split("/")[0] || null : null;
+  });
   const [cmdOpen, setCmdOpen] = useState(false);
 
   // Undo / Redo history for Studio edits
@@ -103,7 +119,20 @@ export function App() {
       localStorage.setItem("vc_ref_code", refCode.toLowerCase());
     }
 
-    api.me().then((res) => setUser(res.user)).catch(() => {});
+    api
+      .me()
+      .then((res) => {
+        setUser(res.user);
+        const savedSig = res.user?.entitlement?.customSignature;
+        if (res.user?.entitlement?.hasWatermarkUnlock && savedSig) {
+          setDraft((prev) =>
+            prev.design.customSignature
+              ? prev
+              : { ...prev, design: { ...prev.design, customSignature: savedSig } }
+          );
+        }
+      })
+      .catch(() => {});
 
     const path = window.location.pathname;
     if (path === "/pricing") {
@@ -254,6 +283,12 @@ export function App() {
     setUpgradeOpen(true);
   }, []);
 
+  const openPoet = useCallback((handle: string) => {
+    setPoetHandle(handle.toLowerCase());
+    setNav("discover");
+    window.history.replaceState({}, "", `/u/${encodeURIComponent(handle.toLowerCase())}`);
+  }, []);
+
   const handleToggleTheme = () => {
     const next = uiTheme === "dark" ? "light" : "dark";
     setUiTheme(next);
@@ -325,8 +360,9 @@ export function App() {
                 key={item.id}
                 type="button"
                 onClick={() => {
+                  setPoetHandle(null);
                   setNav(item.id);
-                  if (window.location.pathname.startsWith("/v/")) {
+                  if (window.location.pathname !== "/") {
                     window.history.replaceState({}, "", "/");
                   }
                 }}
@@ -439,56 +475,75 @@ export function App() {
             autoSaveLabel={autoSaveLabel}
           />
         )}
-        {nav === "discover" && (
-          <DiscoverPage
-            onOpenVerse={(v) => {
-              setModalVerse(v);
-              window.history.replaceState({}, "", `/v/${v.slug}`);
-            }}
-            onRemix={handleRemixVerse}
-            onNavigateStudio={() => setNav("studio")}
-            toast={toast}
-            signedIn={!!user}
-            updatedVerse={versesPatch}
-          />
-        )}
-        {nav === "library" && (
-          <LibraryPage
-            user={user}
-            drafts={drafts}
-            onOpenDraft={(d) => {
-              setDraft(d);
-              setNav("studio");
-              toast("Draft reopened in Studio", "info");
-            }}
-            onDeleteDraft={(id) => {
-              setDrafts(deleteDraftFromList(id));
-              toast("Draft deleted", "info");
-            }}
-            onOpenVerse={(v) => setModalVerse(v)}
-            onRequestAuth={() => setAuthOpen(true)}
-            toast={toast}
-          />
-        )}
-        {nav === "mehfil" && (
-          <MehfilPage user={user} activeDraft={draft} toast={toast} />
-        )}
-        {nav === "daily" && (
-          <DailyPage
-            onUsePrompt={(theme, promptTitle) => {
-              setDraft({
-                ...createBlankDraft(),
-                title: promptTitle,
-                authorName: user?.displayName || "",
-                theme,
-                design: defaultDesign(theme),
-              });
-              setNav("studio");
-              toast(`Prompt ready: "${promptTitle}"`, "info");
-            }}
-            onRemixDaily={handleRemixDaily}
-          />
-        )}
+        <Suspense fallback={<PageLoader />}>
+          {nav === "discover" && poetHandle ? (
+            <ProfilePage
+              handle={poetHandle}
+              onBack={() => {
+                setPoetHandle(null);
+                window.history.replaceState({}, "", "/");
+              }}
+              onOpenVerse={(v) => {
+                setModalVerse(v);
+                window.history.replaceState({}, "", `/v/${v.slug}`);
+              }}
+              toast={toast}
+            />
+          ) : nav === "discover" ? (
+            <DiscoverPage
+              onOpenVerse={(v) => {
+                setModalVerse(v);
+                window.history.replaceState({}, "", `/v/${v.slug}`);
+              }}
+              onRemix={handleRemixVerse}
+              onOpenPoet={openPoet}
+              onNavigateStudio={() => setNav("studio")}
+              toast={toast}
+              signedIn={!!user}
+              updatedVerse={versesPatch}
+            />
+          ) : null}
+          {nav === "library" && (
+            <LibraryPage
+              user={user}
+              drafts={drafts}
+              onOpenDraft={(d) => {
+                setDraft(d);
+                setNav("studio");
+                toast("Draft reopened in Studio", "info");
+              }}
+              onDeleteDraft={(id) => {
+                setDrafts(deleteDraftFromList(id));
+                toast("Draft deleted", "info");
+              }}
+              onOpenVerse={(v) => setModalVerse(v)}
+              onRequestAuth={() => setAuthOpen(true)}
+              toast={toast}
+            />
+          )}
+          {nav === "mehfil" && (
+            <MehfilPage user={user} activeDraft={draft} toast={toast} />
+          )}
+          {nav === "daily" && (
+            <DailyPage
+              onUsePrompt={(theme, promptTitle) => {
+                setDraft({
+                  ...createBlankDraft(),
+                  title: promptTitle,
+                  authorName: user?.displayName || "",
+                  theme,
+                  design: {
+                    ...defaultDesign(theme),
+                    customSignature: user?.entitlement?.customSignature || undefined,
+                  },
+                });
+                setNav("studio");
+                toast(`Prompt ready: "${promptTitle}"`, "info");
+              }}
+              onRemixDaily={handleRemixDaily}
+            />
+          )}
+        </Suspense>
       </main>
 
       {/* Editorial Colophon Footer on non-Studio views */}
@@ -584,6 +639,7 @@ export function App() {
           }
         }}
         onRemix={handleRemixVerse}
+        onOpenPoet={openPoet}
         onUpdated={(v) => {
           setModalVerse(v);
           setVersesPatch(v);
@@ -600,20 +656,25 @@ export function App() {
         toast={toast}
       />
 
-      <UpgradeModal
-        open={upgradeOpen}
-        user={user}
-        reason={upgradeReason}
-        onClose={() => {
-          setUpgradeOpen(false);
-          if (window.location.pathname === "/pricing") {
-            window.history.replaceState({}, "", "/");
-          }
-        }}
-        onRequestAuth={() => setAuthOpen(true)}
-        onEntitled={handleEntitled}
-        toast={toast}
-      />
+      <Suspense fallback={null}>
+        {upgradeOpen && (
+          <UpgradeModal
+            open={upgradeOpen}
+            user={user}
+            reason={upgradeReason}
+            onClose={() => {
+              setUpgradeOpen(false);
+              if (window.location.pathname === "/pricing") {
+                window.history.replaceState({}, "", "/");
+              }
+            }}
+            onRequestAuth={() => setAuthOpen(true)}
+            onAuthenticated={setUser}
+            onEntitled={handleEntitled}
+            toast={toast}
+          />
+        )}
+      </Suspense>
 
       <PolicyModal
         slug={policySlug}

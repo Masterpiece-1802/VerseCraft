@@ -213,13 +213,18 @@ billingRoutes.post("/webhook", async (c) => {
     return c.json({ error: "Invalid webhook signature." }, 401);
   }
 
-  const payload = JSON.parse(rawBody) as {
+  let payload: {
     event?: string;
     payload?: {
       payment?: { entity?: { id?: string; order_id?: string; status?: string } };
       order?: { entity?: { id?: string } };
     };
   };
+  try {
+    payload = JSON.parse(rawBody);
+  } catch {
+    return c.json({ error: "Invalid JSON payload." }, 400);
+  }
 
   if (payload.event === "payment.captured" || payload.event === "order.paid") {
     const paymentId = payload.payload?.payment?.entity?.id || "wh_payment";

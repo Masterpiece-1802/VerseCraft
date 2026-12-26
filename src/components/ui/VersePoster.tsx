@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { getBackdropPreset } from "@shared/catalog";
 import type { VerseDesign } from "@shared/types";
 import { renderVerseCanvas } from "@/lib/canvasRenderer";
 
@@ -11,9 +12,11 @@ interface VersePosterProps {
   dateLabel?: string;
   className?: string;
   scale?: number;
+  /** Set true on modal/hero posters to render immediately without waiting for intersection */
+  eager?: boolean;
 }
 
-/** Crisp lightweight HTML5 Canvas poster preview used in Discover, Library, Daily & Modals */
+/** Lazy IntersectionObserver-gated HTML5 Canvas poster for silky 60fps Discover scrolling */
 export function VersePoster({
   title,
   authorName,
@@ -23,10 +26,34 @@ export function VersePoster({
   dateLabel,
   className = "",
   scale = 0.5,
+  eager = false,
 }: VersePosterProps) {
+  const wrapRef = useRef<HTMLDivElement | null>(null);
   const ref = useRef<HTMLCanvasElement | null>(null);
+  const [visible, setVisible] = useState(eager);
 
   useEffect(() => {
+    if (eager || visible) return;
+    const el = wrapRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setVisible(true);
+      return;
+    }
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisible(true);
+          obs.disconnect();
+        }
+      },
+      { rootMargin: "220px" }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [eager, visible]);
+
+  useEffect(() => {
+    if (!visible) return;
     const canvas = ref.current;
     if (!canvas) return;
     let cancelled = false;
@@ -46,13 +73,39 @@ export function VersePoster({
     return () => {
       cancelled = true;
     };
-  }, [title, authorName, content, translation, design, dateLabel, scale]);
+  }, [visible, title, authorName, content, translation, design, dateLabel, scale]);
+
+  const preset =
+    design.backdrop.type === "preset" ? getBackdropPreset(design.backdrop.presetId) : null;
+  const aspect =
+    design.aspectRatio === "1:1"
+      ? "1 / 1"
+      : design.aspectRatio === "9:16"
+      ? "9 / 16"
+      : design.aspectRatio === "3:4"
+      ? "3 / 4"
+      : design.aspectRatio === "16:9"
+      ? "16 / 9"
+      : "4 / 5";
 
   return (
-    <canvas
-      ref={ref}
-      className={`block w-full h-auto ${className}`}
-      aria-label={title || content.slice(0, 40)}
-    />
+    <div
+      ref={wrapRef}
+      className="w-full overflow-hidden"
+      style={{
+        aspectRatio: aspect,
+        background: preset
+          ? `linear-gradient(${preset.angle}deg, ${preset.base[0]}, ${preset.base[1]})`
+          : "#141210",
+      }}
+    >
+      {visible && (
+        <canvas
+          ref={ref}
+          className={`block w-full h-full object-cover ${className}`}
+          aria-label={title || content.slice(0, 40)}
+        />
+      )}
+    </div>
   );
 }

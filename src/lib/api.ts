@@ -35,7 +35,9 @@ export const api = {
   // Auth
   me: () => req<{ user: UserProfile | null }>("/api/auth/me"),
   register: (body: { handle: string; displayName: string; password: string; bio?: string; referralCode?: string }) =>
-    req<{ user: UserProfile }>("/api/auth/register", { method: "POST", body: JSON.stringify(body) }),
+    req<{ user: UserProfile; recoveryCode?: string }>("/api/auth/register", { method: "POST", body: JSON.stringify(body) }),
+  recover: (body: { handle: string; recoveryCode: string; newPassword: string }) =>
+    req<{ user: UserProfile; recoveryCode: string }>("/api/auth/recover", { method: "POST", body: JSON.stringify(body) }),
   login: (body: { handle: string; password: string }) =>
     req<{ user: UserProfile }>("/api/auth/login", { method: "POST", body: JSON.stringify(body) }),
   updateProfile: (body: { displayName: string; bio: string }) =>
@@ -48,8 +50,22 @@ export const api = {
     Object.entries(params).forEach(([k, v]) => {
       if (v !== undefined && v !== "") qs.set(k, String(v));
     });
-    return req<{ verses: VerseRecord[] }>(`/api/verses?${qs.toString()}`);
+    return req<{ verses: VerseRecord[]; hasMore?: boolean; nextOffset?: number | null }>(`/api/verses?${qs.toString()}`);
   },
+  getPoet: (handle: string) =>
+    req<{
+      poet: {
+        handle: string;
+        displayName: string;
+        bio: string;
+        avatarColor: string;
+        createdAt: number;
+        tier: "free" | "starter" | "pro";
+        versesCount: number;
+        totalApplause: number;
+      };
+      verses: VerseRecord[];
+    }>(`/api/poets/${encodeURIComponent(handle)}`),
   semanticSearch: (q: string, theme?: string, language?: string) => {
     const qs = new URLSearchParams({ q });
     if (theme) qs.set("theme", theme);

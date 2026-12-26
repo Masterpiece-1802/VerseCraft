@@ -20,6 +20,7 @@ interface VerseModalProps {
   verse: VerseRecord | null;
   onClose: () => void;
   onRemix: (verse: VerseRecord) => void;
+  onOpenPoet?: (handle: string) => void;
   onUpdated: (verse: VerseRecord) => void;
   toast: (msg: string, tone?: "success" | "info" | "error") => void;
   signedIn: boolean;
@@ -29,6 +30,7 @@ export function VerseModal({
   verse,
   onClose,
   onRemix,
+  onOpenPoet,
   onUpdated,
   toast,
   signedIn,
@@ -130,6 +132,7 @@ export function VerseModal({
                   translation={verse.translation}
                   design={verse.design}
                   scale={0.62}
+                  eager
                 />
               </div>
             </div>
@@ -141,8 +144,33 @@ export function VerseModal({
                     {verse.theme} · {verse.language} · {verse.form}
                   </p>
                   <h2 className="atelier-serif text-2xl mt-0.5">{verse.title || "Untitled Verse"}</h2>
-                  <p className="text-xs" style={{ color: "var(--text-subtle)" }}>
-                    by {verse.authorName} {verse.authorHandle ? `(@${verse.authorHandle})` : ""}
+                  <p className="text-xs flex flex-wrap items-center gap-1.5" style={{ color: "var(--text-subtle)" }}>
+                    <span>by</span>
+                    {verse.authorHandle && onOpenPoet ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const h = verse.authorHandle!;
+                          onClose();
+                          onOpenPoet(h);
+                        }}
+                        className="hover:text-[var(--accent)] hover:underline cursor-pointer"
+                      >
+                        {verse.authorName} (@{verse.authorHandle})
+                      </button>
+                    ) : (
+                      <span>
+                        {verse.authorName} {verse.authorHandle ? `(@${verse.authorHandle})` : ""}
+                      </span>
+                    )}
+                    {verse.authorTier === "pro" && (
+                      <span
+                        className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full"
+                        style={{ background: "var(--accent)", color: "var(--accent-ink)" }}
+                      >
+                        ✦ Pro
+                      </span>
+                    )}
                   </p>
                 </div>
                 <button

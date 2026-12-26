@@ -17,6 +17,7 @@ interface DiscoverPageProps {
   onOpenVerse: (verse: VerseRecord) => void;
   onRemix: (verse: VerseRecord) => void;
   onNavigateStudio: () => void;
+  onOpenPoet?: (handle: string) => void;
   toast: (msg: string, tone?: "success" | "info" | "error") => void;
   signedIn: boolean;
   updatedVerse?: VerseRecord | null;
@@ -26,12 +27,16 @@ export function DiscoverPage({
   onOpenVerse,
   onRemix,
   onNavigateStudio,
+  onOpenPoet,
   toast,
   signedIn,
   updatedVerse,
 }: DiscoverPageProps) {
   const [verses, setVerses] = useState<VerseRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [nextOffset, setNextOffset] = useState<number | null>(null);
   const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get("q") || "");
   const [semanticMode, setSemanticMode] = useState(false);
   const [themeFilter, setThemeFilter] = useState("");
@@ -61,13 +66,35 @@ export function DiscoverPage({
           }
         }
       } else {
-        const res = await api.listVerses({ q: q.trim(), theme: th, language: lg, sort: st, limit: 36 });
+        const res = await api.listVerses({ q: q.trim(), theme: th, language: lg, sort: st, limit: 24, offset: 0 });
         setVerses(res.verses);
+        setHasMore(Boolean(res.hasMore));
+        setNextOffset(res.nextOffset ?? null);
       }
     } catch (e) {
       toast(e instanceof Error ? e.message : "Failed to load anthology", "error");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadMore = async () => {
+    if (nextOffset === null || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const res = await api.listVerses({
+        q: query.trim(),
+        theme: themeFilter,
+        language: langFilter,
+        sort,
+        limit: 24,
+        offset: nextOffset,
+      });
+      setVerses((prev) => [...prev, ...res.verses]);
+      setHasMore(Boolean(res.hasMore));
+      setNextOffset(res.nextOffset ?? null);
+    } finally {
+      setLoadingMore(false);
     }
   };
 
@@ -306,8 +333,31 @@ export function DiscoverPage({
               <div className="p-3.5 flex items-center justify-between gap-2 border-t" style={{ borderColor: "var(--line)" }}>
                 <div className="min-w-0">
                   <p className="text-xs font-medium truncate">{v.title || v.content.split("\n")[0]}</p>
-                  <p className="text-[11px] truncate" style={{ color: "var(--text-subtle)" }}>
-                    {v.authorName} · {v.language}
+                  <p className="text-[11px] truncate flex items-center gap-1" style={{ color: "var(--text-subtle)" }}>
+                    {v.authorHandle && onOpenPoet ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenPoet(v.authorHandle!);
+                        }}
+                        className="hover:text-[var(--accent)] hover:underline cursor-pointer truncate"
+                      >
+                        {v.authorName}
+                      </button>
+                    ) : (
+                      <span className="truncate">{v.authorName}</span>
+                    )}
+                    {v.authorTier === "pro" && (
+                      <span
+                        title="Verified Atelier Pro Poet"
+                        className="shrink-0 text-[9px] font-bold px-1 rounded"
+                        style={{ background: "var(--accent)", color: "var(--accent-ink)" }}
+                      >
+                        ✦
+                      </span>
+                    )}
+                    <span className="shrink-0">· {v.language}</span>
                   </p>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
@@ -345,6 +395,20 @@ export function DiscoverPage({
               </div>
             </motion.article>
           ))}
+        </div>
+      )}
+
+      {hasMore && !semanticMode && (
+        <div className="flex justify-center pt-2">
+          <button
+            type="button"
+            disabled={loadingMore}
+            onClick={() => void loadMore()}
+            className="atelier-btn-ghost px-6 py-2.5 text-xs flex items-center gap-2 cursor-pointer"
+          >
+            {loadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            Load More Verses
+          </button>
         </div>
       )}
     </div>

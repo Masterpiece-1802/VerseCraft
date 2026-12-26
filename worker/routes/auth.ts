@@ -30,6 +30,24 @@ const registerSchema = z.object({
   referralCode: z.string().trim().max(32).optional(),
 });
 
+const recoverSchema = z.object({
+  handle: z.string().trim().min(2).max(24),
+  recoveryCode: z.string().trim().min(8).max(40),
+  newPassword: z.string().min(6).max(100),
+});
+
+function generateRecoveryCode(): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no ambiguous 0/O/1/I
+  const buf = new Uint8Array(12);
+  crypto.getRandomValues(buf);
+  const chars = Array.from(buf).map((b) => alphabet[b % alphabet.length]);
+  return `VC-${chars.slice(0, 4).join("")}-${chars.slice(4, 8).join("")}-${chars.slice(8, 12).join("")}`;
+}
+
+function normalizeRecoveryCode(code: string): string {
+  return code.toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
 const loginSchema = z.object({
   handle: z.string().trim().min(2).max(24),
   password: z.string().min(1).max(100),
@@ -70,16 +88,27 @@ authRoutes.post("/register", async (c) => {
   }
 
   const { hash, salt } = await hashPassword(password);
+  const recoveryCode = generateRecoveryCode();
+  const recoveryHash = await sha256Hex(normalizeRecoveryCode(recoveryCode));
   const id = crypto.randomUUID();
   const avatarColor = AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)];
   const now = Date.now();
 
-  await c.env.DB.prepare(
-    `INSERT INTO users (id, handle, display_name, password_hash, password_salt, bio, avatar_color, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-  )
-    .bind(id, handle.toLowerCase(), displayName, hash, salt, bio, avatarColor, now)
-    .run();
+  try {
+    await c.env.DB.prepare(
+      `INSERT INTO users (id, handle, display_name, password_hash, password_salt, bio, avatar_color, recovery_hash, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+      .bind(id, handle.toLowerCase(), displayName, hash, salt, bio, avatarColor, recoveryHash, now)
+      .run();
+  } catch {
+    await c.env.DB.prepare(
+      `INSERT INTO users (id, handle, display_name, password_hash, password_salt, bio, avatar_color, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+      .bind(id, handle.toLowerCase(), displayName, hash, salt, bio, avatarColor, now)
+      .run();
+  }
 
   const session = await createSession(c.env.DB, id);
   c.header("Set-Cookie", buildCookie(SESSION_COOKIE, session.rawToken, 60 * 60 * 24 * 30, true));
@@ -88,6 +117,7 @@ authRoutes.post("/register", async (c) => {
   return c.json(
     {
       user: { id, handle: handle.toLowerCase(), displayName, bio, avatarColor, createdAt: now, entitlement },
+      recoveryCode,
     },
     201
   );
@@ -157,6 +187,77 @@ authRoutes.patch("/me", async (c) => {
 
   return c.json({
     user: { ...user, displayName: parsed.data.displayName, bio: parsed.data.bio },
+  });
+});
+
+authRoutes.post("/recover", async (c) => {
+  const ip = getClientIp(c.req.raw);
+  const rl = await checkRateLimit(c.env, `auth-rec:${ip}`, 10, 900_000);
+  if (!rl.allowed) {
+    return c.json({ error: "Too many recovery attempts. Please wait a few minutes." }, 429);
+  }
+
+  const parsed = recoverSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ error: parsed.error.issues[0]?.message || "Invalid recovery input." }, 400);
+  }
+
+  const row = await c.env.DB.prepare(
+    `SELECT id, handle, display_name, bio, avatar_color, recovery_hash, created_at
+     FROM users WHERE handle = ?`
+  )
+    .bind(parsed.data.handle.toLowerCase())
+    .first<{
+      id: string;
+      handle: string;
+      display_name: string;
+      bio: string;
+      avatar_color: string;
+      recovery_hash: string | null;
+      created_at: number;
+    }>();
+
+  if (!row || !row.recovery_hash) {
+    return c.json({ error: "Invalid handle or recovery code." }, 401);
+  }
+
+  const incomingHash = await sha256Hex(normalizeRecoveryCode(parsed.data.recoveryCode));
+  const a = new TextEncoder().encode(incomingHash);
+  const b = new TextEncoder().encode(row.recovery_hash);
+  if (a.byteLength !== b.byteLength || !crypto.subtle.timingSafeEqual(a, b)) {
+    return c.json({ error: "Invalid handle or recovery code." }, 401);
+  }
+
+  // Reset passcode + rotate recovery code + invalidate old sessions for safety
+  const { hash, salt } = await hashPassword(parsed.data.newPassword);
+  const nextRecoveryCode = generateRecoveryCode();
+  const nextRecoveryHash = await sha256Hex(normalizeRecoveryCode(nextRecoveryCode));
+
+  await c.env.DB.batch([
+    c.env.DB.prepare("UPDATE users SET password_hash = ?, password_salt = ?, recovery_hash = ? WHERE id = ?").bind(
+      hash,
+      salt,
+      nextRecoveryHash,
+      row.id
+    ),
+    c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(row.id),
+  ]);
+
+  const session = await createSession(c.env.DB, row.id);
+  c.header("Set-Cookie", buildCookie(SESSION_COOKIE, session.rawToken, 60 * 60 * 24 * 30, true));
+  const entitlement = await getEntitlement(c.env.DB, row.id, row.handle);
+
+  return c.json({
+    user: {
+      id: row.id,
+      handle: row.handle,
+      displayName: row.display_name,
+      bio: row.bio,
+      avatarColor: row.avatar_color,
+      createdAt: row.created_at,
+      entitlement,
+    },
+    recoveryCode: nextRecoveryCode,
   });
 });
 

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Loader2, LogOut, X } from "lucide-react";
+import { Check, Copy, Loader2, LogOut, ShieldAlert, X } from "lucide-react";
 import type { UserProfile } from "@shared/types";
 import { api } from "@/lib/api";
 
@@ -13,11 +13,14 @@ interface AuthModalProps {
 }
 
 export function AuthModal({ open, user, onClose, onAuthenticated, toast }: AuthModalProps) {
-  const [mode, setMode] = useState<"register" | "login">("register");
+  const [mode, setMode] = useState<"register" | "login" | "recover">("register");
   const [handle, setHandle] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
   const [bio, setBio] = useState("");
+  const [recoveryInput, setRecoveryInput] = useState("");
+  const [newRecoveryCode, setNewRecoveryCode] = useState<string | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
@@ -28,7 +31,21 @@ export function AuthModal({ open, user, onClose, onAuthenticated, toast }: AuthM
         const refCode = localStorage.getItem("vc_ref_code") || undefined;
         const res = await api.register({ handle, displayName: displayName || handle, password, bio, referralCode: refCode });
         onAuthenticated(res.user);
+        setPassword("");
+        if (res.recoveryCode) {
+          setNewRecoveryCode(res.recoveryCode);
+          toast(`Welcome, ${res.user.displayName}! Save your recovery code.`, "success");
+          return;
+        }
         toast(`Welcome to the atelier, ${res.user.displayName}!`, "success");
+      } else if (mode === "recover") {
+        const res = await api.recover({ handle, recoveryCode: recoveryInput, newPassword: password });
+        onAuthenticated(res.user);
+        setPassword("");
+        setRecoveryInput("");
+        setNewRecoveryCode(res.recoveryCode);
+        toast("Passcode reset! Save your new recovery code.", "success");
+        return;
       } else {
         const res = await api.login({ handle, password });
         onAuthenticated(res.user);
@@ -78,15 +95,64 @@ export function AuthModal({ open, user, onClose, onAuthenticated, toast }: AuthM
                   VerseCraft Identity
                 </p>
                 <h2 className="atelier-serif text-3xl mt-0.5">
-                  {user ? user.displayName : mode === "register" ? "Claim Your Pen Name" : "Sign In"}
+                  {newRecoveryCode
+                    ? "Save Your Recovery Key"
+                    : user
+                    ? user.displayName
+                    : mode === "register"
+                    ? "Claim Your Pen Name"
+                    : mode === "recover"
+                    ? "Reset Passcode"
+                    : "Sign In"}
                 </h2>
               </div>
-              <button type="button" onClick={onClose} className="p-1.5 rounded-lg hover:bg-[var(--bg-hover)] cursor-pointer">
+              <button
+                type="button"
+                onClick={() => {
+                  setNewRecoveryCode(null);
+                  onClose();
+                }}
+                className="p-1.5 rounded-lg hover:bg-[var(--bg-hover)] cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {user ? (
+            {newRecoveryCode ? (
+              <div className="space-y-4">
+                <div className="p-3.5 rounded-xl border flex items-start gap-2.5 text-xs" style={{ borderColor: "var(--accent)", background: "var(--accent-soft)" }}>
+                  <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" style={{ color: "var(--accent)" }} />
+                  <p style={{ color: "var(--text)" }}>
+                    Because VerseCraft uses zero-email accounts, this key is the <strong>only way</strong> to recover your account and paid passes if you forget your passcode.
+                  </p>
+                </div>
+                <div className="flex items-center justify-between gap-2 px-4 py-3 rounded-xl border font-mono text-sm tracking-widest" style={{ borderColor: "var(--line-strong)", background: "var(--bg-input)" }}>
+                  <span>{newRecoveryCode}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(newRecoveryCode);
+                      setCopiedCode(true);
+                      toast("Recovery key copied!", "success");
+                      window.setTimeout(() => setCopiedCode(false), 1800);
+                    }}
+                    className="p-1.5 rounded-lg hover:bg-[var(--bg-hover)] cursor-pointer"
+                  >
+                    {copiedCode ? <Check className="w-4 h-4" style={{ color: "var(--sage)" }} /> : <Copy className="w-4 h-4" />}
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewRecoveryCode(null);
+                    onClose();
+                  }}
+                  className="atelier-btn-gold w-full py-2.5 text-xs cursor-pointer"
+                >
+                  I Saved It — Continue
+                </button>
+              </div>
+            ) : user ? (
               <div className="space-y-4">
                 <div className="flex items-center gap-3 p-3.5 rounded-xl atelier-surface">
                   <div
@@ -136,18 +202,18 @@ export function AuthModal({ open, user, onClose, onAuthenticated, toast }: AuthM
             ) : (
               <form onSubmit={submit} className="space-y-3">
                 <div className="flex gap-1 p-1 rounded-xl atelier-surface">
-                  {(["register", "login"] as const).map((m) => (
+                  {(["register", "login", "recover"] as const).map((m) => (
                     <button
                       key={m}
                       type="button"
                       onClick={() => setMode(m)}
-                      className="flex-1 py-1.5 rounded-lg text-xs font-medium cursor-pointer"
+                      className="flex-1 py-1.5 rounded-lg text-[11px] font-medium cursor-pointer"
                       style={{
                         background: mode === m ? "var(--accent-soft)" : "transparent",
                         color: mode === m ? "var(--accent)" : "var(--text-muted)",
                       }}
                     >
-                      {m === "register" ? "New Pen Name" : "Returning Poet"}
+                      {m === "register" ? "New Poet" : m === "login" ? "Sign In" : "Recover"}
                     </button>
                   ))}
                 </div>
@@ -160,6 +226,16 @@ export function AuthModal({ open, user, onClose, onAuthenticated, toast }: AuthM
                   placeholder="Handle (letters, numbers, _)"
                   className="atelier-input w-full px-3.5 py-2.5 text-xs"
                 />
+                {mode === "recover" && (
+                  <input
+                    type="text"
+                    required
+                    value={recoveryInput}
+                    onChange={(e) => setRecoveryInput(e.target.value)}
+                    placeholder="Recovery key (VC-XXXX-XXXX-XXXX)"
+                    className="atelier-input w-full px-3.5 py-2.5 text-xs font-mono uppercase tracking-wider"
+                  />
+                )}
                 {mode === "register" && (
                   <>
                     <input
@@ -185,11 +261,13 @@ export function AuthModal({ open, user, onClose, onAuthenticated, toast }: AuthM
                   minLength={6}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Passcode (min 6 characters)"
+                  placeholder={mode === "recover" ? "New passcode (min 6 characters)" : "Passcode (min 6 characters)"}
                   className="atelier-input w-full px-3.5 py-2.5 text-xs"
                 />
                 <p className="text-[11px]" style={{ color: "var(--text-subtle)" }}>
-                  No email needed. Passcodes are salted &amp; PBKDF2-hashed at the edge with HttpOnly sessions.
+                  {mode === "recover"
+                    ? "Resets your passcode and issues a fresh recovery key."
+                    : "No email needed. Passcodes are salted & PBKDF2-hashed at the edge with HttpOnly sessions."}
                 </p>
                 <button
                   type="submit"
@@ -197,7 +275,7 @@ export function AuthModal({ open, user, onClose, onAuthenticated, toast }: AuthM
                   className="atelier-btn-gold w-full py-2.5 text-xs flex items-center justify-center gap-2 cursor-pointer"
                 >
                   {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  {mode === "register" ? "Create Free Account" : "Sign In"}
+                  {mode === "register" ? "Create Free Account" : mode === "recover" ? "Reset Passcode" : "Sign In"}
                 </button>
               </form>
             )}

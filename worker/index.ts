@@ -7,11 +7,14 @@ import { aiRoutes } from "./routes/ai";
 import { diwanRoutes } from "./routes/diwans";
 import { billingRoutes } from "./routes/billing";
 import { extractJsonObject, runTextAI } from "./ai";
+import { getEntitlement, resolveEffectiveTier } from "./entitlements";
 import {
   escapeHtml,
+  getSessionUser,
   getTodayKey,
   logError,
   logInfo,
+  mapVerseRow,
   safeJsonParse,
   type VerseDbRow,
 } from "./utils";
@@ -101,6 +104,19 @@ app.get("/api/og/:slug", async (c) => {
       return new Response(value, {
         headers: {
           "Content-Type": metadata?.contentType || "image/webp",
+          "Cache-Control": "public, max-age=604800",
+        },
+      });
+    }
+  }
+
+  // Check static pre-rendered WebP OG cards (used by curated anthology seeds for WhatsApp/X/LinkedIn)
+  if (/^[a-z0-9-]+$/.test(slug)) {
+    const staticOg = await c.env.ASSETS.fetch(new Request(new URL(`/og/${slug}.webp`, c.req.url)));
+    if (staticOg.ok && (staticOg.headers.get("content-type") || "").startsWith("image/")) {
+      return new Response(staticOg.body, {
+        headers: {
+          "Content-Type": "image/webp",
           "Cache-Control": "public, max-age=604800",
         },
       });
@@ -284,14 +300,83 @@ app.get("/api/stats", async (c) => {
   });
 });
 
-/** Live Mehfil WebSocket endpoint backed by SQLite Durable Objects */
+/** Public Poet Profile API (/u/:handle link-in-bio) */
+app.get("/api/poets/:handle", async (c) => {
+  const handle = c.req.param("handle").toLowerCase().trim();
+  const userRow = await c.env.DB.prepare(
+    `SELECT u.id, u.handle, u.display_name, u.bio, u.avatar_color, u.created_at,
+            e.tier AS ent_tier, e.expires_at AS ent_expires_at
+     FROM users u
+     LEFT JOIN entitlements e ON e.user_id = u.id
+     WHERE u.handle = ?`
+  )
+    .bind(handle)
+    .first<{
+      id: string;
+      handle: string;
+      display_name: string;
+      bio: string;
+      avatar_color: string;
+      created_at: number;
+      ent_tier: string | null;
+      ent_expires_at: number | null;
+    }>();
+
+  if (!userRow) return c.json({ error: "Poet not found." }, 404);
+
+  const tier = userRow.ent_tier ? resolveEffectiveTier(userRow.ent_tier, userRow.ent_expires_at ?? null) : "free";
+  const versesRes = await c.env.DB.prepare(
+    `SELECT * FROM verses WHERE author_id = ? AND visibility = 'public' ORDER BY created_at DESC LIMIT 48`
+  )
+    .bind(userRow.id)
+    .all<VerseDbRow>();
+
+  const statsRes = await c.env.DB.prepare(
+    `SELECT COUNT(*) AS count, COALESCE(SUM(likes_count), 0) AS likes
+     FROM verses WHERE author_id = ? AND visibility = 'public'`
+  )
+    .bind(userRow.id)
+    .first<{ count: number; likes: number }>();
+
+  return c.json({
+    poet: {
+      handle: userRow.handle,
+      displayName: userRow.display_name,
+      bio: userRow.bio,
+      avatarColor: userRow.avatar_color,
+      createdAt: userRow.created_at,
+      tier,
+      versesCount: statsRes?.count ?? 0,
+      totalApplause: statsRes?.likes ?? 0,
+    },
+    verses: (versesRes.results || []).map((r) => ({ ...mapVerseRow(r), authorTier: tier })),
+  });
+});
+
+/** Live Mehfil WebSocket endpoint backed by SQLite Durable Objects (server-verified identity) */
 app.get("/api/mehfil/:room/ws", async (c) => {
   const room = c.req.param("room").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40) || "grand-mehfil";
   const id = c.env.MEHFIL_ROOM.idFromName(room);
   const stub = c.env.MEHFIL_ROOM.get(id);
   const url = new URL(c.req.url);
   url.searchParams.set("room", room);
-  return stub.fetch(new Request(url.toString(), c.req.raw));
+
+  const headers = new Headers(c.req.raw.headers);
+  headers.delete("x-vc-handle");
+  headers.delete("x-vc-display");
+  headers.delete("x-vc-avatar");
+  headers.delete("x-vc-tier");
+
+  const sessionUser = await getSessionUser(c.req.raw, c.env.DB);
+  if (sessionUser) {
+    const ent = await getEntitlement(c.env.DB, sessionUser.id, sessionUser.handle);
+    headers.set("x-vc-handle", sessionUser.handle);
+    headers.set("x-vc-display", sessionUser.displayName);
+    headers.set("x-vc-avatar", sessionUser.avatarColor);
+    headers.set("x-vc-tier", ent.tier);
+  }
+
+  return stub.fetch(new Request(url.toString(), { method: c.req.method, headers }));
 });
 
 app.get("/api/mehfil/:room/messages", async (c) => {
@@ -335,6 +420,12 @@ app.get("/sitemap.xml", async (c) => {
     { path: "/refunds", priority: "0.4", freq: "monthly" },
     { path: "/contact", priority: "0.5", freq: "monthly" },
   ];
+  const poetRows = await c.env.DB.prepare(
+    `SELECT DISTINCT u.handle, u.created_at FROM users u
+     JOIN verses v ON v.author_id = u.id AND v.visibility = 'public'
+     LIMIT 500`
+  ).all<{ handle: string; created_at: number }>();
+
   const urls = [
     ...staticPages.map(
       (p) =>
@@ -343,6 +434,10 @@ app.get("/sitemap.xml", async (c) => {
     ...(rows.results || []).map((r) => {
       const lastmod = new Date(r.updated_at || Date.now()).toISOString().slice(0, 10);
       return `  <url>\n    <loc>${escapeHtml(`${origin}/v/${r.slug}`)}</loc>\n    <lastmod>${lastmod}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>`;
+    }),
+    ...(poetRows.results || []).map((u) => {
+      const lastmod = new Date(u.created_at || Date.now()).toISOString().slice(0, 10);
+      return `  <url>\n    <loc>${escapeHtml(`${origin}/u/${u.handle}`)}</loc>\n    <lastmod>${lastmod}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.7</priority>\n  </url>`;
     }),
   ].join("\n");
 
@@ -389,7 +484,7 @@ app.get("/v/:slug", async (c) => {
     const descText = row.content.replace(/\s+/g, " ").slice(0, 175);
     const ogDesc = escapeHtml(descText);
     const ogImage = `${origin}/api/og/${encodeURIComponent(slug)}`;
-    const ogImageType = row.has_thumbnail === 1 ? "image/webp" : "image/svg+xml";
+    const ogImageType = "image/webp";
     const tags = safeJsonParse<string[]>(row.tags_json, []);
     const langCode: Record<string, string> = {
       english: "en",
@@ -512,6 +607,47 @@ for (const [routePath, meta] of Object.entries(STATIC_ROUTE_META)) {
     return c.html(html);
   });
 }
+
+/** Dynamic SSR metadata & ProfilePage Schema for public Poet Profile links (/u/:handle) */
+app.get("/u/:handle", async (c) => {
+  const handle = c.req.param("handle").toLowerCase().trim();
+  const indexRes = await c.env.ASSETS.fetch(new Request(new URL("/", c.req.url)));
+  let html = await indexRes.text();
+
+  const poet = await c.env.DB.prepare(
+    "SELECT handle, display_name, bio FROM users WHERE handle = ?"
+  )
+    .bind(handle)
+    .first<{ handle: string; display_name: string; bio: string }>();
+
+  if (!poet) return c.html(html, 404);
+
+  const origin = c.env.APP_URL || new URL(c.req.url).origin;
+  const profileUrl = `${origin}/u/${encodeURIComponent(poet.handle)}`;
+  const ogTitle = escapeHtml(`${poet.display_name} (@${poet.handle}) — Poetry Anthology | VerseCraft`);
+  const ogDesc = escapeHtml(poet.bio || `Read original shayari, ghazals, and poetry by ${poet.display_name} on VerseCraft.`);
+  const schema = JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "ProfilePage",
+    "mainEntity": {
+      "@type": "Person",
+      "name": poet.display_name,
+      "alternateName": `@${poet.handle}`,
+      "description": poet.bio || undefined,
+      "url": profileUrl,
+    },
+  }).replace(/</g, "\\u003c");
+
+  html = html
+    .replace(/<title>[\s\S]*?<\/title>/, `<title>${ogTitle}</title>`)
+    .replace(/<meta\s+name="description"[\s\S]*?\/>/, `<meta name="description" content="${ogDesc}" />`)
+    .replace(/<link\s+rel="canonical"[\s\S]*?\/>/, `<link rel="canonical" href="${escapeHtml(profileUrl)}" />`)
+    .replace(/<meta\s+property="og:url"[\s\S]*?\/>/, `<meta property="og:url" content="${escapeHtml(profileUrl)}" />`)
+    .replace(/<meta\s+property="og:title"[\s\S]*?\/>/, `<meta property="og:title" content="${ogTitle}" />`)
+    .replace(/<meta\s+property="og:description"[\s\S]*?\/>/, `<meta property="og:description" content="${ogDesc}" />`)
+    .replace(/<script\s+type="application\/ld\+json">[\s\S]*?<\/script>/, `<script type="application/ld+json">${schema}</script>`);
+  return c.html(html);
+});
 
 // Fallback all remaining routes to Static Assets SPA
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
