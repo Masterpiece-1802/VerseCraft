@@ -70,7 +70,7 @@ export function App() {
   const [nav, setNav] = useState<NavTab>(() => {
     const p = window.location.pathname;
     const sp = new URLSearchParams(window.location.search);
-    if (p.startsWith("/v/") || sp.has("q")) return "discover";
+    if (p.startsWith("/v/") || p.startsWith("/u/") || sp.has("q")) return "discover";
     return "studio";
   });
   const [uiTheme, setUiTheme] = useState<"dark" | "light">(() => {
@@ -97,6 +97,7 @@ export function App() {
     return p.startsWith("/u/") ? p.slice(3).split("/")[0] || null : null;
   });
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [recoveryBanner, setRecoveryBanner] = useState<string | null>(null);
 
   // Undo / Redo history for Studio edits
   const historyRef = useRef<DraftVerse[]>([]);
@@ -278,6 +279,26 @@ export function App() {
     setUser((prev) => (prev ? { ...prev, entitlement: ent } : prev));
   }, []);
 
+  const handleCreditsUpdated = useCallback((creditsLeft: number) => {
+    setUser((prev) =>
+      prev && prev.entitlement
+        ? { ...prev, entitlement: { ...prev.entitlement, aiCredits: creditsLeft } }
+        : prev
+    );
+  }, []);
+
+  const handleAuthenticated = useCallback((nextUser: UserProfile | null) => {
+    setUser(nextUser);
+    const savedSig = nextUser?.entitlement?.customSignature;
+    if (nextUser?.entitlement?.hasWatermarkUnlock && savedSig) {
+      setDraft((prev) =>
+        prev.design.customSignature
+          ? prev
+          : { ...prev, design: { ...prev.design, customSignature: savedSig } }
+      );
+    }
+  }, []);
+
   const openUpgrade = useCallback((reason?: string) => {
     setUpgradeReason(reason);
     setUpgradeOpen(true);
@@ -297,6 +318,7 @@ export function App() {
 
   const handleRemixVerse = (v: VerseRecord) => {
     void api.recordRemix(v.id).catch(() => {});
+    const savedSig = user?.entitlement?.hasWatermarkUnlock ? user.entitlement.customSignature : "";
     setDraft({
       id: crypto.randomUUID(),
       title: v.title,
@@ -307,11 +329,16 @@ export function App() {
       theme: v.theme,
       form: v.form,
       tags: [...v.tags],
-      design: { ...v.design },
+      design: {
+        ...v.design,
+        customSignature: savedSig || v.design.customSignature,
+      },
       updatedAt: Date.now(),
     });
     setModalVerse(null);
+    setPoetHandle(null);
     setNav("studio");
+    if (window.location.pathname !== "/") window.history.replaceState({}, "", "/");
     toast("Loaded into Studio — make it yours!", "success");
   };
 
@@ -451,6 +478,42 @@ export function App() {
         </div>
       </header>
 
+      {/* Dismissible Recovery Key Banner (persists across Razorpay Checkout open/close) */}
+      {recoveryBanner && (
+        <div
+          className="px-4 py-2 border-b flex flex-wrap items-center justify-center gap-3 text-xs"
+          style={{ background: "var(--accent-soft)", borderColor: "var(--accent)" }}
+        >
+          <span>
+            Save your one-time account recovery key:{" "}
+            <strong className="font-mono tracking-wider" style={{ color: "var(--accent)" }}>
+              {recoveryBanner}
+            </strong>
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard.writeText(recoveryBanner);
+                toast("Recovery key copied!", "success");
+              }}
+              className="px-2.5 py-1 rounded-md font-semibold cursor-pointer"
+              style={{ background: "var(--accent)", color: "var(--accent-ink)" }}
+            >
+              Copy Key
+            </button>
+            <button
+              type="button"
+              onClick={() => setRecoveryBanner(null)}
+              className="underline text-[11px] cursor-pointer"
+              style={{ color: "var(--text-muted)" }}
+            >
+              I saved it
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Active view */}
       <main className="flex-1 flex flex-col min-h-0">
         {nav === "studio" && (
@@ -466,6 +529,7 @@ export function App() {
               setDrafts(saveDraftToList({ ...draft, cloudId: verse.id, cloudSlug: verse.slug }));
             }}
             onEntitled={handleEntitled}
+            onCreditsUpdated={handleCreditsUpdated}
             onRequestUpgrade={openUpgrade}
             canUndo={historyMeta.canUndo}
             canRedo={historyMeta.canRedo}
@@ -652,7 +716,7 @@ export function App() {
         open={authOpen}
         user={user}
         onClose={() => setAuthOpen(false)}
-        onAuthenticated={setUser}
+        onAuthenticated={handleAuthenticated}
         toast={toast}
       />
 
@@ -669,7 +733,8 @@ export function App() {
               }
             }}
             onRequestAuth={() => setAuthOpen(true)}
-            onAuthenticated={setUser}
+            onAuthenticated={handleAuthenticated}
+            onRecoveryKey={(code) => setRecoveryBanner(code)}
             onEntitled={handleEntitled}
             toast={toast}
           />
@@ -694,11 +759,23 @@ export function App() {
         open={cmdOpen}
         uiTheme={uiTheme}
         onClose={() => setCmdOpen(false)}
-        onNavigate={setNav}
+        onNavigate={(nextNav) => {
+          setPoetHandle(null);
+          setNav(nextNav);
+          if (window.location.pathname !== "/") window.history.replaceState({}, "", "/");
+        }}
         onToggleTheme={handleToggleTheme}
         onNewDraft={() => {
-          setDraft({ ...createBlankDraft(), authorName: user?.displayName || "" });
+          const savedSig = user?.entitlement?.hasWatermarkUnlock ? user.entitlement.customSignature : undefined;
+          const blank = createBlankDraft();
+          setDraft({
+            ...blank,
+            authorName: user?.displayName || "",
+            design: { ...blank.design, customSignature: savedSig || undefined },
+          });
+          setPoetHandle(null);
           setNav("studio");
+          if (window.location.pathname !== "/") window.history.replaceState({}, "", "/");
           toast("Fresh page opened", "info");
         }}
       />

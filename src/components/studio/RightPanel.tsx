@@ -27,6 +27,7 @@ import {
   AI_BACKDROP_STYLES,
   BACKDROP_PRESETS,
   COLOR_PALETTES,
+  detectScript,
   FONTS,
   ORNAMENTS,
   TEMPLATES,
@@ -39,7 +40,7 @@ import type {
   ParticleEffectId,
   VerseRecord,
 } from "@shared/types";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import {
   exportAnimatedWebm,
   exportOgThumbnailDataUrl,
@@ -55,6 +56,7 @@ interface RightPanelProps {
   onUpdateDesign: (patch: Partial<DraftVerse["design"]>) => void;
   onPublished: (verse: VerseRecord) => void;
   onEntitled: (ent: EntitlementSummary) => void;
+  onCreditsUpdated?: (creditsLeft: number) => void;
   onRequestUpgrade: (reason: string) => void;
   toast: (msg: string, tone?: "success" | "info" | "error") => void;
 }
@@ -90,6 +92,7 @@ export function RightPanel({
   onUpdateDesign,
   onPublished,
   onEntitled,
+  onCreditsUpdated,
   onRequestUpgrade,
   toast,
 }: RightPanelProps) {
@@ -100,6 +103,7 @@ export function RightPanel({
   const [recentBackdrops, setRecentBackdrops] = useState<Array<{ key: string; prompt: string; url: string }>>([]);
   const [exportFormat, setExportFormat] = useState<"image/png" | "image/jpeg" | "image/webp">("image/png");
   const [exportScale, setExportScale] = useState<1 | 2>(1);
+  const [reelWithVoice, setReelWithVoice] = useState(true);
   const [exporting, setExporting] = useState<string | null>(null);
   const [visibility, setVisibility] = useState<"public" | "unlisted" | "private">("public");
   const [shareUrl, setShareUrl] = useState<string | null>(null);
@@ -147,14 +151,23 @@ export function RightPanel({
     setAiGenerating(true);
     try {
       const res = await api.aiBackdrop({ prompt, theme: draft.theme });
+      if (typeof res.creditsLeft === "number") onCreditsUpdated?.(res.creditsLeft);
       onUpdateDesign({
         backdrop: { type: "media", key: res.key, url: res.url, prompt },
         overlayOpacity: Math.max(d.overlayOpacity, 36),
       });
       setRecentBackdrops((prev) => [{ key: res.key, prompt, url: res.url }, ...prev.filter((b) => b.key !== res.key)].slice(0, 12));
-      toast(res.cached ? "Loaded cached AI artwork (0 neurons used!)" : "Bespoke Flux artwork painted!", "success");
+      if (res.usedCredit) {
+        toast(`Bespoke art painted! Used 1 AI Spark credit (${res.creditsLeft ?? 0} left)`, "success");
+      } else {
+        toast(res.cached ? "Loaded cached AI artwork (0 neurons used!)" : "Bespoke Flux artwork painted!", "success");
+      }
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Could not generate backdrop.", "error");
+      if (e instanceof ApiError && e.needsUpgrade) {
+        onRequestUpgrade(e.message);
+      } else {
+        toast(e instanceof Error ? e.message : "Could not generate backdrop.", "error");
+      }
     } finally {
       setAiGenerating(false);
     }
@@ -319,9 +332,19 @@ export function RightPanel({
     }
     setExporting("video");
     try {
-      const blob = await exportAnimatedWebm(renderInput, 3600);
+      let voiceBlob: Blob | undefined;
+      let bakedVoice = false;
+      if (reelWithVoice && detectScript(draft.content) === "latin") {
+        try {
+          voiceBlob = await api.aiTtsBlob(draft.content.slice(0, 420), "asteria");
+          bakedVoice = true;
+        } catch {
+          // Proceed silently with visual motion loop
+        }
+      }
+      const blob = await exportAnimatedWebm(renderInput, 3600, voiceBlob);
       downloadBlob(blob, `versecraft-reel-${Date.now()}.webm`);
-      toast("Animated WebM Reel loop saved!", "success");
+      toast(bakedVoice ? "Animated WebM Reel with voice narration saved!" : "Animated WebM Reel loop saved!", "success");
     } catch {
       toast("Video export unavailable in this browser.", "error");
     } finally {
@@ -1278,9 +1301,20 @@ export function RightPanel({
                   className="atelier-btn-ghost py-2 text-[11px] flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   {exporting === "video" ? <Loader2 className="w-3 h-3 animate-spin" /> : isPro ? <Video className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
-                  {isPro ? "Motion Loop" : "Reel (Pro)"}
+                  {isPro ? "Motion Reel" : "Reel (Pro)"}
                 </button>
               </div>
+              {isPro && (
+                <label className="flex items-center justify-between text-[11px] pt-0.5 cursor-pointer" style={{ color: "var(--text-muted)" }}>
+                  <span>Include Aura-1 voice on Reel (English / Hinglish)</span>
+                  <input
+                    type="checkbox"
+                    checked={reelWithVoice}
+                    onChange={(e) => setReelWithVoice(e.target.checked)}
+                    className="accent-[var(--accent)] w-3.5 h-3.5 rounded cursor-pointer"
+                  />
+                </label>
+              )}
             </div>
 
             {/* Live monetization & setup */}

@@ -404,6 +404,45 @@ app.get("/robots.txt", (c) => {
   });
 });
 
+/** Concise Markdown index for AI discovery & search assistants (/llms.txt) */
+app.get("/llms.txt", (c) => {
+  const origin = c.env.APP_URL || new URL(c.req.url).origin;
+  const body = [
+    "# VerseCraft",
+    "",
+    "> VerseCraft is a multilingual poetry, shayari, and ghazal creative studio, anthology, and live mehfil room built by Rupraj (https://rupraj.co.in) on Cloudflare Workers.",
+    "",
+    "## Core Features",
+    "- Pure HTML5 Canvas 2D typography & poster studio (English, Hinglish, Hindi Devanagari, Marathi, RTL Urdu Nastaliq)",
+    "- 19 fonts (+ client-side custom .ttf/.otf/.woff2 uploads), 18 fine-art backdrops, 7 templates, 5 social aspect ratios",
+    "- Workers AI Muse composer, poetic transcreation, Roman/Devanagari/Urdu script transliteration, Kaafiya coach, Flux backdrops, and Aura-1 neural voice",
+    "- Multilingual Vectorize semantic search, Live Mehfil WebSocket rooms, Daily Verse cron edition, and public Poet Profiles (/u/:handle)",
+    "- Export PNG/JPG/WebP (up to 2160p), ZIP multi-slide carousels, and animated WebM Reels (with optional neural voice audio)",
+    "",
+    "## Pricing (INR, Razorpay UPI — No Auto-Debit)",
+    "- Free: ₹0 forever (full studio, AI Muse daily quota, 1080p export, anthology & Live Mehfil)",
+    "- Signature Pass: ₹149 one-time (watermark removal, custom @handle, 2160p & ZIP carousels, 8 Festival & Shaadi gold-foil backdrops, 3 Brand Kits, custom fonts)",
+    "- Atelier Pro: ₹299/year (everything in Signature + 3× AI text quota, 2× Flux art & voice quota, animated voice Reels, unlimited Brand Kits, verified gold badge)",
+    "- AI Spark Pack: ₹49 one-time (+40 never-expiring AI credits)",
+    "",
+    "## Key Links",
+    `- Home & Studio: ${origin}/`,
+    `- Pricing: ${origin}/pricing`,
+    `- Sitemap: ${origin}/sitemap.xml`,
+    `- Terms: ${origin}/terms`,
+    `- Privacy: ${origin}/privacy`,
+    `- Refunds: ${origin}/refunds`,
+    `- Contact: ${origin}/contact (ruprajtech@gmail.com)`,
+    "",
+  ].join("\n");
+  return new Response(body, {
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "public, max-age=3600",
+    },
+  });
+});
+
 /** Dynamic XML Sitemap listing homepage and all public anthology verses from D1 */
 app.get("/sitemap.xml", async (c) => {
   const origin = c.env.APP_URL || new URL(c.req.url).origin;
@@ -571,19 +610,19 @@ const STATIC_ROUTE_META: Record<string, { title: string; desc: string; heading: 
     title: "Privacy Policy — VerseCraft",
     desc: "Privacy policy explaining local-first drafts, minimal account storage in Cloudflare D1, and secure Razorpay payment handling.",
     heading: "Privacy Policy",
-    body: "Guest drafts stay in localStorage. Optional accounts store only handle, display pen name, optional bio, and a salted PBKDF2 password hash. Card/UPI details are handled exclusively by Razorpay and never stored by VerseCraft.",
+    body: "Guest drafts stay in localStorage. Optional accounts store only handle, display pen name, optional bio, and a salted PBKDF2 password hash. Card/UPI details are handled exclusively by Razorpay and never stored by VerseCraft. Privacy contact: ruprajtech@gmail.com.",
   },
   "/refunds": {
     title: "Cancellation & Refund Policy — VerseCraft",
     desc: "7-day refund guarantee on VerseCraft Signature Pass, Atelier Pro, and AI Spark Pack digital purchases via Razorpay.",
     heading: "Cancellation & Refund Policy",
-    body: "Digital entitlements unlock immediately upon payment. Duplicate charges, failed activations, or unsatisfied buyers within 7 days are eligible for a full refund initiated within 2 business days via Razorpay.",
+    body: "Digital entitlements unlock immediately upon payment. Duplicate charges, failed activations, or unsatisfied buyers within 7 days are eligible for a full refund initiated within 2 business days via Razorpay. To request a refund, email ruprajtech@gmail.com with your @handle and Payment ID.",
   },
   "/contact": {
     title: "Contact & Support — VerseCraft by Rupraj",
-    desc: "Contact Rupraj (rupraj.co.in) for VerseCraft payment support, refunds, feedback, or bug reports.",
+    desc: "Contact Rupraj (ruprajtech@gmail.com / rupraj.co.in) for VerseCraft payment support, refunds, feedback, or bug reports.",
     heading: "Contact & Support",
-    body: "VerseCraft is engineered and operated by Rupraj (https://rupraj.co.in). For Razorpay payment support, refunds, or inquiries, visit https://rupraj.co.in or open an issue at https://github.com/Masterpiece-1802/VerseCraft/issues.",
+    body: "VerseCraft is engineered and operated by Rupraj (https://rupraj.co.in). For Razorpay payment support, refunds, or inquiries, email ruprajtech@gmail.com or open an issue at https://github.com/Masterpiece-1802/VerseCraft/issues. Shipping Policy: Strictly digital entitlements (instant delivery, no physical shipping).",
   },
 };
 
@@ -615,12 +654,18 @@ app.get("/u/:handle", async (c) => {
   let html = await indexRes.text();
 
   const poet = await c.env.DB.prepare(
-    "SELECT handle, display_name, bio FROM users WHERE handle = ?"
+    "SELECT id, handle, display_name, bio FROM users WHERE handle = ?"
   )
     .bind(handle)
-    .first<{ handle: string; display_name: string; bio: string }>();
+    .first<{ id: string; handle: string; display_name: string; bio: string }>();
 
   if (!poet) return c.html(html, 404);
+
+  const poetVerses = await c.env.DB.prepare(
+    "SELECT slug, title, content FROM verses WHERE author_id = ? AND visibility = 'public' ORDER BY created_at DESC LIMIT 20"
+  )
+    .bind(poet.id)
+    .all<{ slug: string; title: string; content: string }>();
 
   const origin = c.env.APP_URL || new URL(c.req.url).origin;
   const profileUrl = `${origin}/u/${encodeURIComponent(poet.handle)}`;
@@ -638,6 +683,14 @@ app.get("/u/:handle", async (c) => {
     },
   }).replace(/</g, "\\u003c");
 
+  const verseListHtml = (poetVerses.results || [])
+    .map(
+      (v) =>
+        `<li><a href="${escapeHtml(`${origin}/v/${encodeURIComponent(v.slug)}`)}" style="color:#D4A853">${escapeHtml(v.title || v.content.split("\n")[0].slice(0, 60))}</a></li>`
+    )
+    .join("");
+  const noscriptProfile = `<noscript><main style="max-width:720px;margin:48px auto;padding:24px;font-family:Georgia,serif;color:#F4EDE0;background:#0E0D0C;line-height:1.8"><h1>${escapeHtml(poet.display_name)} (@${escapeHtml(poet.handle)})</h1>${poet.bio ? `<p>${escapeHtml(poet.bio)}</p>` : ""}${verseListHtml ? `<ul>${verseListHtml}</ul>` : `<p>No public verses yet.</p>`}<p><a href="${escapeHtml(origin)}" style="color:#D4A853">&larr; Back to VerseCraft</a></p></main></noscript>`;
+
   html = html
     .replace(/<title>[\s\S]*?<\/title>/, `<title>${ogTitle}</title>`)
     .replace(/<meta\s+name="description"[\s\S]*?\/>/, `<meta name="description" content="${ogDesc}" />`)
@@ -645,7 +698,8 @@ app.get("/u/:handle", async (c) => {
     .replace(/<meta\s+property="og:url"[\s\S]*?\/>/, `<meta property="og:url" content="${escapeHtml(profileUrl)}" />`)
     .replace(/<meta\s+property="og:title"[\s\S]*?\/>/, `<meta property="og:title" content="${ogTitle}" />`)
     .replace(/<meta\s+property="og:description"[\s\S]*?\/>/, `<meta property="og:description" content="${ogDesc}" />`)
-    .replace(/<script\s+type="application\/ld\+json">[\s\S]*?<\/script>/, `<script type="application/ld+json">${schema}</script>`);
+    .replace(/<script\s+type="application\/ld\+json">[\s\S]*?<\/script>/, `<script type="application/ld+json">${schema}</script>`)
+    .replace(/<noscript>[\s\S]*?<\/noscript>/, noscriptProfile);
   return c.html(html);
 });
 

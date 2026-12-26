@@ -29,7 +29,7 @@ import type {
   LanguageId,
   ThemeId,
 } from "@shared/types";
-import { api } from "@/lib/api";
+import { api, ApiError, type AiQuotaMeta } from "@/lib/api";
 import { ambientAudio, type SoundscapeId } from "@/lib/ambientAudio";
 
 interface LeftPanelProps {
@@ -38,6 +38,8 @@ interface LeftPanelProps {
   onUpdateDesign: (patch: Partial<DraftVerse["design"]>) => void;
   onApplyTheme: (theme: ThemeId) => void;
   onSaveLocal: () => void;
+  onCreditsUpdated?: (creditsLeft: number) => void;
+  onRequestUpgrade?: (reason: string) => void;
   toast: (msg: string, tone?: "success" | "info" | "error") => void;
   autoSaveLabel: string;
 }
@@ -62,6 +64,8 @@ export function LeftPanel({
   onUpdateDesign,
   onApplyTheme,
   onSaveLocal,
+  onCreditsUpdated,
+  onRequestUpgrade,
   toast,
   autoSaveLabel,
 }: LeftPanelProps) {
@@ -137,6 +141,51 @@ export function LeftPanel({
     setTagInput("");
   };
 
+  const syncAiQuota = (res: AiQuotaMeta) => {
+    if (typeof res.creditsLeft === "number") onCreditsUpdated?.(res.creditsLeft);
+    if (res.usedCredit) {
+      toast(`Used 1 AI Spark credit (${res.creditsLeft ?? 0} left)`, "info");
+    }
+  };
+
+  const handleAiErr = (e: unknown, fallback: string) => {
+    const msg = e instanceof Error ? e.message : fallback;
+    if (e instanceof ApiError && e.needsUpgrade && onRequestUpgrade) {
+      onRequestUpgrade(msg);
+      return;
+    }
+    toast(msg, "error");
+  };
+
+  const handleTransliterate = async (targetScript: "devanagari" | "urdu" | "latin") => {
+    if (!draft.content.trim()) {
+      toast("Write a line first to switch scripts.", "error");
+      return;
+    }
+    setAiBusy(`script:${targetScript}`);
+    try {
+      const res = await api.aiTransliterate({ content: draft.content, targetScript });
+      syncAiQuota(res);
+      if (targetScript === "urdu") {
+        onUpdateDesign({ fontId: "NotoNastaliqUrdu", lineHeight: 2.0 });
+        onUpdate({ content: res.result, language: "urdu" });
+        toast("Converted to Urdu Nastaliq script!", "success");
+      } else if (targetScript === "devanagari") {
+        onUpdateDesign({ fontId: "NotoSerifDevanagari", lineHeight: 1.7 });
+        onUpdate({ content: res.result, language: "hindi" });
+        toast("Converted to Devanagari script!", "success");
+      } else {
+        onUpdateDesign({ fontId: "CormorantGaramond", lineHeight: 1.55 });
+        onUpdate({ content: res.result, language: "hinglish" });
+        toast("Converted to Roman Hinglish!", "success");
+      }
+    } catch (e) {
+      handleAiErr(e, "Could not convert script.");
+    } finally {
+      setAiBusy(null);
+    }
+  };
+
   const handleCompose = async () => {
     if (!musePrompt.trim()) {
       toast("Tell the Muse what your poem is about.", "error");
@@ -150,6 +199,7 @@ export function LeftPanel({
         language: museLang,
         theme: draft.theme,
       });
+      syncAiQuota(res);
       setAiResult({
         title: res.title,
         verse: res.verse,
@@ -158,7 +208,7 @@ export function LeftPanel({
       });
       toast("Fresh verse crafted by Workers AI", "success");
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Muse AI failed", "error");
+      handleAiErr(e, "Muse AI failed");
     } finally {
       setAiBusy(null);
     }
@@ -176,6 +226,7 @@ export function LeftPanel({
         mode,
         language: draft.language,
       });
+      syncAiQuota(res);
       if (mode === "tags" && res.tags) {
         onUpdate({ tags: Array.from(new Set([...draft.tags, ...res.tags])).slice(0, 8) });
         toast("Suggested tags added", "success");
@@ -187,7 +238,7 @@ export function LeftPanel({
         toast("Verse elevated", "success");
       }
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Could not refine text", "error");
+      handleAiErr(e, "Could not refine text");
     } finally {
       setAiBusy(null);
     }
@@ -201,11 +252,12 @@ export function LeftPanel({
     setAiBusy("transcreate");
     try {
       const res = await api.aiTranscreate({ content: draft.content, targetLanguage: transTarget });
+      syncAiQuota(res);
       onUpdate({ translation: res.translation });
       onUpdateDesign({ template: "bilingual" });
       toast("Bilingual poetic translation added!", "success");
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Translation failed", "error");
+      handleAiErr(e, "Translation failed");
     } finally {
       setAiBusy(null);
     }
@@ -218,10 +270,12 @@ export function LeftPanel({
     }
     setAiBusy("pair");
     try {
-      const { recommendation: r } = await api.aiStylePair({
+      const res = await api.aiStylePair({
         content: draft.content,
         language: draft.language,
       });
+      syncAiQuota(res);
+      const r = res.recommendation;
       onUpdate({ theme: r.theme });
       onUpdateDesign({
         theme: r.theme,
@@ -234,7 +288,7 @@ export function LeftPanel({
       });
       toast(r.rationale, "success");
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Style pairing failed", "error");
+      handleAiErr(e, "Style pairing failed");
     } finally {
       setAiBusy(null);
     }
@@ -248,10 +302,11 @@ export function LeftPanel({
     setAiBusy("craft");
     try {
       const res = await api.aiCraft({ content: draft.content, language: draft.language });
+      syncAiQuota(res);
       setCraft(res.analysis);
       toast("Craft analysis ready", "success");
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Analysis failed", "error");
+      handleAiErr(e, "Analysis failed");
     } finally {
       setAiBusy(null);
     }
@@ -402,18 +457,42 @@ export function LeftPanel({
                   lineHeight: script === "arabic" ? 2.1 : 1.65,
                 }}
               />
-              <div className="flex items-center justify-between mt-1.5 text-[11px]" style={{ color: "var(--text-subtle)" }}>
+              <div className="flex flex-wrap items-center justify-between gap-1.5 mt-1.5 text-[11px]" style={{ color: "var(--text-subtle)" }}>
                 <span>
-                  {charCount} chars · {wordCount} words · {lineCount} lines
+                  {charCount} chars · {wordCount}w · {lineCount}l
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setShowSymbols((s) => !s)}
-                  className="px-2 py-0.5 rounded-md border text-[11px] cursor-pointer hover:text-[var(--text)] transition-colors"
-                  style={{ borderColor: "var(--line)" }}
-                >
-                  ✦ Symbols
-                </button>
+                <div className="flex items-center gap-1">
+                  {draft.content.trim().length > 2 &&
+                    (
+                      [
+                        { id: "devanagari" as const, label: "→ हिंदी" },
+                        { id: "urdu" as const, label: "→ اردو" },
+                        { id: "latin" as const, label: "→ Roman" },
+                      ]
+                    )
+                      .filter((btn) => btn.id !== (script === "arabic" ? "urdu" : script))
+                      .map((btn) => (
+                        <button
+                          key={btn.id}
+                          type="button"
+                          disabled={aiBusy !== null}
+                          onClick={() => void handleTransliterate(btn.id)}
+                          title={`Convert script to ${btn.id} (keeps exact words)`}
+                          className="px-1.5 py-0.5 rounded-md border text-[10px] cursor-pointer hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors disabled:opacity-50"
+                          style={{ borderColor: "var(--line)" }}
+                        >
+                          {aiBusy === `script:${btn.id}` ? "…" : btn.label}
+                        </button>
+                      ))}
+                  <button
+                    type="button"
+                    onClick={() => setShowSymbols((s) => !s)}
+                    className="px-2 py-0.5 rounded-md border text-[11px] cursor-pointer hover:text-[var(--text)] transition-colors"
+                    style={{ borderColor: "var(--line)" }}
+                  >
+                    ✦ Symbols
+                  </button>
+                </div>
               </div>
               {showSymbols && (
                 <div className="mt-2 p-2 rounded-xl atelier-surface flex flex-wrap gap-1">

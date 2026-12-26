@@ -328,6 +328,12 @@ export function DiscoverPage({
                     {v.similarityScore}% match
                   </span>
                 )}
+                <span
+                  className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[9px] font-medium uppercase tracking-wider backdrop-blur-md opacity-80 group-hover:opacity-100 transition-opacity"
+                  style={{ background: "rgba(14,13,12,0.62)", color: "rgba(244,237,224,0.88)" }}
+                >
+                  {v.language}
+                </span>
               </div>
 
               <div className="p-3.5 flex items-center justify-between gap-2 border-t" style={{ borderColor: "var(--line)" }}>
@@ -357,7 +363,6 @@ export function DiscoverPage({
                         ✦
                       </span>
                     )}
-                    <span className="shrink-0">· {v.language}</span>
                   </p>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">

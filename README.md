@@ -12,7 +12,8 @@ A museum-grade creative studio, multilingual community anthology, and live poetr
 - **Pricing & Creator Pass:** [versecraft.pages.dev/pricing](https://versecraft.pages.dev/pricing)
 - **Repository:** [Masterpiece-1802/VerseCraft](https://github.com/Masterpiece-1802/VerseCraft)
 - **Sitemap:** [versecraft.pages.dev/sitemap.xml](https://versecraft.pages.dev/sitemap.xml)
-- **Policies (Razorpay-Ready):** [Terms](https://versecraft.pages.dev/terms) · [Privacy](https://versecraft.pages.dev/privacy) · [Refunds](https://versecraft.pages.dev/refunds) · [Contact](https://versecraft.pages.dev/contact)
+- **Policies (Razorpay-Ready):** [Terms](https://versecraft.pages.dev/terms) · [Privacy](https://versecraft.pages.dev/privacy) · [Refunds](https://versecraft.pages.dev/refunds) · [Contact](https://versecraft.pages.dev/contact) (`ruprajtech@gmail.com`)
+- **AI Discovery Index:** [versecraft.pages.dev/llms.txt](https://versecraft.pages.dev/llms.txt)
 
 ---
 
@@ -24,11 +25,11 @@ A museum-grade creative studio, multilingual community anthology, and live poetr
 - **19 handpicked fonts** grouped across Editorial, Calligraphy, Hindi/Marathi, Urdu Nastaliq, and Typewriter Mono — with automatic script detection
 - **18 handcrafted procedural fine-art backdrops**, custom photo upload, atmospheric grading sliders (overlay, blur, brightness, vignette, grain), and live ambient particles (gold dust, rain, fireflies, petals)
 - **7 templates** (Minimal, Editorial, Frosted Letter, Illuminated Manuscript, Museum Gallery Polaroid, Bilingual, Typewriter Folio) & **5 aspect ratios** (`9:16`, `4:5`, `1:1`, `3:4`, `16:9`)
-- Export **PNG / JPG / WebP** (1080p & 2160p 2×), **Clipboard Copy Image**, **Multi-Slide Carousel Splitter**, and **3s Animated WebM Loops**
+- Export **PNG / JPG / WebP** (1080p & 2160p 2×), **Clipboard Copy Image**, **Multi-Slide Carousel Splitter / `.ZIP`**, and **Animated WebM Reels** (with optional baked-in **Aura-1 neural voice narration**)
 
 ### Cloudflare Workers AI Suite (Free Daily Allocation)
 - **Muse AI Composer & Refiner** (`@cf/google/gemma-4-26b-a4b-it`, thinking disabled for ultra-low neuron cost): compose shayari, ghazals, nazms, haikus, refine imagery, weave next couplets, and auto-tag
-- **Bilingual Poetic Transcreation**: preserve *bhaav* & imagery across English, Hinglish, Hindi, Urdu, Marathi, Punjabi, French, and Spanish
+- **Bilingual Poetic Transcreation & Script Transliteration**: preserve *bhaav* & imagery across 8 languages, plus one-tap **Roman ↔ Devanagari (Hindi) ↔ Urdu Nastaliq** script conversion without translating your exact words
 - **Craft & Kaafiya Coach**: emotional resonance, imagery score, syllable cadence chart, rhyme scheme notes, and clickable rhyming suggestions
 - **AI Art Studio** (`@cf/black-forest-labs/flux-1-schnell`): bespoke poetry backdrops cached in **Workers KV** for instant reuse with zero extra neurons and zero CORS issues
 - **Neural Poetry Recitation** (`@cf/deepgram/aura-1`): expressive voiceover cached in KV, plus Web Speech API fallback (Hindi `hi-IN`, Urdu `ur-PK`) and a **procedural Web Audio ambient soundscape mixer** (Midnight Rain, Tanpura Drone, Fireside, Distant Wind)
@@ -133,4 +134,4 @@ Licensed under the [MIT License](./LICENSE) © 2026 Mohit Shirsath / Rupraj ([ru
 
 ---
 
-*Colophon — Engineered & crafted by [Rupraj](https://rupraj.co.in).*
+*Colophon — Engineered & crafted by [Rupraj](https://rupraj.co.in) · Support: [ruprajtech@gmail.com](mailto:ruprajtech@gmail.com).*

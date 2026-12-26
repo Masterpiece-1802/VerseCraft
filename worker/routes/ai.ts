@@ -82,6 +82,11 @@ const transcreateSchema = z.object({
   targetLanguage: z.enum(["english", "hinglish", "hindi", "urdu", "marathi", "punjabi", "french", "spanish"]),
 });
 
+const transliterateSchema = z.object({
+  content: z.string().trim().min(2).max(2000),
+  targetScript: z.enum(["devanagari", "urdu", "latin"]),
+});
+
 const craftSchema = z.object({
   content: z.string().trim().min(2).max(2000),
   language: z.string().default("english"),
@@ -144,7 +149,15 @@ aiRoutes.post("/compose", async (c) => {
 
     const obj = extractJsonObject<{ title?: string; verse?: string; translation?: string; tags?: string[] }>(raw);
     if (!obj?.verse) {
-      return c.json({ title: "", verse: raw.replace(/^["']|["']$/g, "").trim(), translation: "", tags: [theme], remaining: rl.remaining });
+      return c.json({
+        title: "",
+        verse: raw.replace(/^["']|["']$/g, "").trim(),
+        translation: "",
+        tags: [theme],
+        remaining: rl.remaining,
+        usedCredit: rl.usedCredit,
+        creditsLeft: rl.creditsLeft,
+      });
     }
     return c.json({
       title: (obj.title || "").slice(0, 60),
@@ -152,6 +165,8 @@ aiRoutes.post("/compose", async (c) => {
       translation: (obj.translation || "").trim(),
       tags: Array.isArray(obj.tags) ? obj.tags.slice(0, 5) : [theme],
       remaining: rl.remaining,
+      usedCredit: rl.usedCredit,
+      creditsLeft: rl.creditsLeft,
     });
   } catch (err) {
     logError("ai compose failed", err);
@@ -195,10 +210,10 @@ aiRoutes.post("/transform", async (c) => {
       } catch {
         tags = cleaned.split(/[,\n]/).map((s) => s.replace(/["'[\]]/g, "").trim().toLowerCase()).filter(Boolean).slice(0, 6);
       }
-      return c.json({ tags, remaining: rl.remaining });
+      return c.json({ tags, remaining: rl.remaining, usedCredit: rl.usedCredit, creditsLeft: rl.creditsLeft });
     }
 
-    return c.json({ result: out.replace(/^["']|["']$/g, "").trim(), remaining: rl.remaining });
+    return c.json({ result: out.replace(/^["']|["']$/g, "").trim(), remaining: rl.remaining, usedCredit: rl.usedCredit, creditsLeft: rl.creditsLeft });
   } catch (err) {
     logError("ai transform failed", err);
     return c.json({ error: "Could not refine text right now." }, 502);
@@ -239,10 +254,52 @@ aiRoutes.post("/transcreate", async (c) => {
       ],
       { maxTokens: 380, temperature: 0.6 }
     );
-    return c.json({ translation: out.trim(), remaining: rl.remaining });
+    return c.json({ translation: out.trim(), remaining: rl.remaining, usedCredit: rl.usedCredit, creditsLeft: rl.creditsLeft });
   } catch (err) {
     logError("ai transcreate failed", err);
     return c.json({ error: "Translation service is briefly unavailable." }, 502);
+  }
+});
+
+/** Exact-word script transliteration (Roman ↔ Devanagari Hindi ↔ Urdu Nastaliq) without translating */
+aiRoutes.post("/transliterate", async (c) => {
+  const rl = await allowAiCall(c.env, c.req.raw, "ai-text", 45, 135);
+  if (!rl.allowed) return c.json({ error: rl.errorMsg, needsUpgrade: true }, 429);
+
+  const parsed = transliterateSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "Provide text and target script." }, 400);
+
+  const scriptDesc: Record<string, string> = {
+    devanagari: "Hindi Devanagari script (use natural nuktas where appropriate like ख़, ज़, फ़ for Urdu/Hinglish words)",
+    urdu: "authentic Urdu Nastaliq Arabic script with proper Urdu spellings",
+    latin: "clean, natural Roman Hinglish (Latin alphabet, standard poetic spelling)",
+  };
+
+  try {
+    const out = await runTextAI(
+      c.env,
+      [
+        {
+          role: "system",
+          content:
+            "You are a precise script transliterator for South Asian poetry (Hindi, Urdu, Hinglish). Convert ONLY the writing script of the exact words given — NEVER translate, paraphrase, or explain. Preserve line breaks and stanza spacing verbatim. Return ONLY the transliterated poem.",
+        },
+        {
+          role: "user",
+          content: `Transliterate (do NOT translate) this poem into ${scriptDesc[parsed.data.targetScript]}:\n"""\n${parsed.data.content}\n"""`,
+        },
+      ],
+      { maxTokens: 420, temperature: 0.15 }
+    );
+    return c.json({
+      result: out.replace(/^```[\s\S]*?\n|```$/g, "").replace(/^["']|["']$/g, "").trim(),
+      remaining: rl.remaining,
+      usedCredit: rl.usedCredit,
+      creditsLeft: rl.creditsLeft,
+    });
+  } catch (err) {
+    logError("ai transliterate failed", err);
+    return c.json({ error: "Script converter is briefly unavailable." }, 502);
   }
 });
 
@@ -255,7 +312,7 @@ aiRoutes.post("/craft", async (c) => {
 
   try {
     const analysis = await analyzeCraft(c.env, parsed.data.content, parsed.data.language);
-    return c.json({ analysis, remaining: rl.remaining });
+    return c.json({ analysis, remaining: rl.remaining, usedCredit: rl.usedCredit, creditsLeft: rl.creditsLeft });
   } catch (err) {
     logError("ai craft failed", err);
     return c.json({ error: "Craft coach is resting. Please retry." }, 502);
@@ -271,7 +328,7 @@ aiRoutes.post("/style-pair", async (c) => {
 
   try {
     const recommendation = await recommendStyle(c.env, parsed.data.content, parsed.data.language);
-    return c.json({ recommendation, remaining: rl.remaining });
+    return c.json({ recommendation, remaining: rl.remaining, usedCredit: rl.usedCredit, creditsLeft: rl.creditsLeft });
   } catch (err) {
     logError("ai style-pair failed", err);
     return c.json({ error: "Style pairing unavailable right now." }, 502);
@@ -292,7 +349,7 @@ aiRoutes.post("/backdrop", async (c) => {
   // Serve cached artwork if identical prompt was already painted! Zero neurons!
   const cached = await c.env.KV.get(kvKey, { type: "arrayBuffer" });
   if (cached) {
-    return c.json({ key: kvKey, url: `/api/media/${kvKey}`, cached: true, remaining: rl.remaining });
+    return c.json({ key: kvKey, url: `/api/media/${kvKey}`, cached: true, remaining: rl.remaining, usedCredit: rl.usedCredit, creditsLeft: rl.creditsLeft });
   }
 
   try {
@@ -308,7 +365,7 @@ aiRoutes.post("/backdrop", async (c) => {
         .bind(kvKey, parsed.data.prompt.slice(0, 240), c.env.AI_IMAGE_MODEL || "flux-1-schnell", ip.slice(0, 32), Date.now())
         .run()
     );
-    return c.json({ key: kvKey, url: `/api/media/${kvKey}`, cached: false, remaining: rl.remaining });
+    return c.json({ key: kvKey, url: `/api/media/${kvKey}`, cached: false, remaining: rl.remaining, usedCredit: rl.usedCredit, creditsLeft: rl.creditsLeft });
   } catch (err) {
     logError("ai backdrop generation failed", err);
     return c.json({ error: "AI Backdrop generator is busy or daily free neurons are resting. Curated fine-art presets remain instant & unlimited!" }, 502);
@@ -348,6 +405,8 @@ aiRoutes.post("/tts", async (c) => {
         "Content-Type": "audio/mpeg",
         "Cache-Control": "public, max-age=604800",
         "X-VerseCraft-Cache": "HIT",
+        "X-VC-Used-Credit": rl.usedCredit ? "1" : "0",
+        ...(rl.creditsLeft !== null ? { "X-VC-Credits-Left": String(rl.creditsLeft) } : {}),
       },
     });
   }
@@ -368,6 +427,8 @@ aiRoutes.post("/tts", async (c) => {
         "Content-Type": contentType,
         "Cache-Control": "public, max-age=604800",
         "X-VerseCraft-Cache": "MISS",
+        "X-VC-Used-Credit": rl.usedCredit ? "1" : "0",
+        ...(rl.creditsLeft !== null ? { "X-VC-Credits-Left": String(rl.creditsLeft) } : {}),
       },
     });
   } catch (err) {

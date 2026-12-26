@@ -8,7 +8,7 @@
   "assets": {
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/v/*", "/u/*", "/robots.txt", "/sitemap.xml", "/pricing", "/terms", "/privacy", "/refunds", "/contact"]
+    "run_worker_first": ["/api/*", "/v/*", "/u/*", "/robots.txt", "/sitemap.xml", "/llms.txt", "/pricing", "/terms", "/privacy", "/refunds", "/contact"]
   },
   "d1_databases": [
     {

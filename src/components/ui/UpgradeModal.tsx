@@ -58,6 +58,7 @@ interface UpgradeModalProps {
   onClose: () => void;
   onRequestAuth: () => void;
   onAuthenticated: (user: UserProfile) => void;
+  onRecoveryKey?: (code: string) => void;
   onEntitled: (ent: EntitlementSummary) => void;
   toast: (msg: string, tone?: "success" | "info" | "error") => void;
 }
@@ -69,6 +70,7 @@ export function UpgradeModal({
   onClose,
   onRequestAuth,
   onAuthenticated,
+  onRecoveryKey,
   onEntitled,
   toast,
 }: UpgradeModalProps) {
@@ -166,6 +168,7 @@ export function UpgradeModal({
       onAuthenticated(res.user);
       if (res.recoveryCode) {
         setSavedKeyHint(res.recoveryCode);
+        onRecoveryKey?.(res.recoveryCode);
       }
       const planToBuy = pendingPlan;
       setPendingPlan(null);

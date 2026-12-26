@@ -12,6 +12,22 @@ import type {
   VerseRecord,
 } from "@shared/types";
 
+export class ApiError extends Error {
+  status: number;
+  needsUpgrade?: boolean;
+  constructor(message: string, status: number, needsUpgrade?: boolean) {
+    super(message);
+    this.status = status;
+    this.needsUpgrade = needsUpgrade;
+  }
+}
+
+export interface AiQuotaMeta {
+  remaining: number;
+  usedCredit?: boolean;
+  creditsLeft?: number | null;
+}
+
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     credentials: "include",
@@ -22,8 +38,8 @@ async function req<T>(url: string, init?: RequestInit): Promise<T> {
     },
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: `Request failed (${res.status})` })) as { error?: string };
-    throw new Error(err.error || `Request failed (${res.status})`);
+    const err = await res.json().catch(() => ({ error: `Request failed (${res.status})` })) as { error?: string; needsUpgrade?: boolean };
+    throw new ApiError(err.error || `Request failed (${res.status})`, res.status, err.needsUpgrade);
   }
   return res.json() as Promise<T>;
 }
@@ -141,32 +157,37 @@ export const api = {
 
   // Workers AI
   aiCompose: (body: { prompt: string; form: string; language: string; theme: string; tone?: string }) =>
-    req<{ title: string; verse: string; translation: string; tags: string[]; remaining: number }>("/api/ai/compose", {
+    req<{ title: string; verse: string; translation: string; tags: string[] } & AiQuotaMeta>("/api/ai/compose", {
       method: "POST",
       body: JSON.stringify(body),
     }),
   aiTransform: (body: { content: string; mode: string; language: string }) =>
-    req<{ result?: string; tags?: string[]; remaining: number }>("/api/ai/transform", {
+    req<{ result?: string; tags?: string[] } & AiQuotaMeta>("/api/ai/transform", {
       method: "POST",
       body: JSON.stringify(body),
     }),
   aiTranscreate: (body: { content: string; targetLanguage: string }) =>
-    req<{ translation: string; remaining: number }>("/api/ai/transcreate", {
+    req<{ translation: string } & AiQuotaMeta>("/api/ai/transcreate", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  aiTransliterate: (body: { content: string; targetScript: "devanagari" | "urdu" | "latin" }) =>
+    req<{ result: string } & AiQuotaMeta>("/api/ai/transliterate", {
       method: "POST",
       body: JSON.stringify(body),
     }),
   aiCraft: (body: { content: string; language: string }) =>
-    req<{ analysis: CraftAnalysis; remaining: number }>("/api/ai/craft", {
+    req<{ analysis: CraftAnalysis } & AiQuotaMeta>("/api/ai/craft", {
       method: "POST",
       body: JSON.stringify(body),
     }),
   aiStylePair: (body: { content: string; language: string }) =>
-    req<{ recommendation: StyleRecommendation; remaining: number }>("/api/ai/style-pair", {
+    req<{ recommendation: StyleRecommendation } & AiQuotaMeta>("/api/ai/style-pair", {
       method: "POST",
       body: JSON.stringify(body),
     }),
   aiBackdrop: (body: { prompt: string; theme?: string }) =>
-    req<{ key: string; url: string; cached: boolean; remaining: number }>("/api/ai/backdrop", {
+    req<{ key: string; url: string; cached: boolean } & AiQuotaMeta>("/api/ai/backdrop", {
       method: "POST",
       body: JSON.stringify(body),
     }),
@@ -175,14 +196,14 @@ export const api = {
 
   async aiTtsBlob(text: string, speaker = "asteria"): Promise<Blob> {
     const res = await fetch("/api/ai/tts", {
-      method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
+      method: "POST",
       body: JSON.stringify({ text, speaker }),
     });
     if (!res.ok) {
-      const err = await res.json().catch(() => ({ error: "TTS unavailable" })) as { error?: string };
-      throw new Error(err.error || "TTS unavailable");
+      const err = await res.json().catch(() => ({ error: "TTS unavailable" })) as { error?: string; needsUpgrade?: boolean };
+      throw new ApiError(err.error || "TTS unavailable", res.status, err.needsUpgrade);
     }
     return res.blob();
   },

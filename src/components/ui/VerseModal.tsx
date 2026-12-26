@@ -269,6 +269,24 @@ export function VerseModal({
                   Share Link
                 </button>
               </div>
+              <div className="grid grid-cols-2 gap-2">
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(`${verse.content}\n\n— ${verse.authorName}\n${shareUrl}`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="atelier-btn-ghost py-2 text-xs flex items-center justify-center gap-1.5"
+                >
+                  WhatsApp ↗
+                </a>
+                <a
+                  href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(`"${verse.content.slice(0, 180)}" — ${verse.authorName}`)}&url=${encodeURIComponent(shareUrl)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="atelier-btn-ghost py-2 text-xs flex items-center justify-center gap-1.5"
+                >
+                  Post on X ↗
+                </a>
+              </div>
               <button
                 type="button"
                 onClick={() => {

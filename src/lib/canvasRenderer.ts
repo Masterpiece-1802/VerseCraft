@@ -914,36 +914,105 @@ export function splitIntoSlides(content: string): string[] {
   return slides;
 }
 
-/** Optional 3-second animated WebM loop export using native MediaRecorder */
-export async function exportAnimatedWebm(input: RenderInput, durationMs = 3000): Promise<Blob> {
+/** Animated WebM Reel export using native MediaRecorder (optionally bakes in an audio narration track) */
+export async function exportAnimatedWebm(
+  input: RenderInput,
+  durationMs = 3600,
+  audioBlob?: Blob
+): Promise<Blob> {
   await ensureFontsLoaded();
   const canvas = document.createElement("canvas");
   await renderVerseCanvas(canvas, { ...input, showSafeZone: false, time: 0 }, 0.65);
 
-  const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
-    ? "video/webm;codecs=vp9"
-    : "video/webm";
-  const stream = canvas.captureStream(30);
-  const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 3_500_000 });
+  const canvasStream = canvas.captureStream(30);
+  const combinedTracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
+
+  let audioCtx: AudioContext | null = null;
+  let audioSource: AudioBufferSourceNode | null = null;
+  let effectiveDuration = durationMs;
+
+  if (audioBlob && audioBlob.size > 200) {
+    try {
+      const AC =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (AC) {
+        audioCtx = new AC();
+        const decoded = await audioCtx.decodeAudioData(await audioBlob.arrayBuffer());
+        const dest = audioCtx.createMediaStreamDestination();
+        audioSource = audioCtx.createBufferSource();
+        audioSource.buffer = decoded;
+        audioSource.connect(dest);
+        combinedTracks.push(...dest.stream.getAudioTracks());
+        effectiveDuration = Math.min(15_000, Math.max(durationMs, Math.ceil(decoded.duration * 1000) + 450));
+      }
+    } catch {
+      // Gracefully fall back to silent animated WebM loop
+      if (audioCtx) {
+        void audioCtx.close().catch(() => {});
+        audioCtx = null;
+      }
+      audioSource = null;
+    }
+  }
+
+  const stream = new MediaStream(combinedTracks);
+  const mimeCandidates = audioSource
+    ? ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]
+    : ["video/webm;codecs=vp9", "video/webm"];
+  const mime = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || "video/webm";
+
+  const recorder = new MediaRecorder(stream, {
+    mimeType: mime,
+    videoBitsPerSecond: 3_500_000,
+    ...(audioSource ? { audioBitsPerSecond: 128_000 } : {}),
+  });
   const chunks: BlobPart[] = [];
   recorder.ondataavailable = (e) => {
     if (e.data.size > 0) chunks.push(e.data);
   };
 
   return new Promise<Blob>((resolve, reject) => {
-    recorder.onerror = () => reject(new Error("Recording failed in this browser."));
-    recorder.onstop = () => resolve(new Blob(chunks, { type: "video/webm" }));
+    let stopped = false;
+    const cleanup = () => {
+      try {
+        audioSource?.stop();
+      } catch {
+        // Ignore if already ended
+      }
+      if (audioCtx) {
+        void audioCtx.close().catch(() => {});
+        audioCtx = null;
+      }
+    };
+
+    recorder.onerror = () => {
+      stopped = true;
+      cleanup();
+      reject(new Error("Recording failed in this browser."));
+    };
+    recorder.onstop = () => {
+      stopped = true;
+      cleanup();
+      resolve(new Blob(chunks, { type: "video/webm" }));
+    };
+
     recorder.start();
+    if (audioSource && audioCtx) {
+      void audioCtx.resume().catch(() => {});
+      audioSource.start(0);
+    }
 
     const start = performance.now();
     const tick = () => {
+      if (stopped) return;
       const elapsed = performance.now() - start;
-      if (elapsed >= durationMs) {
-        recorder.stop();
+      if (elapsed >= effectiveDuration) {
+        if (recorder.state !== "inactive") recorder.stop();
         return;
       }
       renderVerseCanvas(canvas, { ...input, showSafeZone: false, time: elapsed / 1000 }, 0.65).finally(() => {
-        requestAnimationFrame(tick);
+        if (!stopped) requestAnimationFrame(tick);
       });
     };
     requestAnimationFrame(tick);

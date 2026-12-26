@@ -14,6 +14,7 @@ interface StudioPageProps {
   onSaveLocal: () => void;
   onPublished: (verse: VerseRecord) => void;
   onEntitled: (ent: EntitlementSummary) => void;
+  onCreditsUpdated?: (creditsLeft: number) => void;
   onRequestUpgrade: (reason: string) => void;
   canUndo: boolean;
   canRedo: boolean;
@@ -69,6 +70,8 @@ export function StudioPage(props: StudioPageProps) {
             onUpdateDesign={props.onUpdateDesign}
             onApplyTheme={props.onApplyTheme}
             onSaveLocal={props.onSaveLocal}
+            onCreditsUpdated={props.onCreditsUpdated}
+            onRequestUpgrade={props.onRequestUpgrade}
             toast={props.toast}
             autoSaveLabel={props.autoSaveLabel}
           />
@@ -99,6 +102,7 @@ export function StudioPage(props: StudioPageProps) {
             onUpdateDesign={props.onUpdateDesign}
             onPublished={props.onPublished}
             onEntitled={props.onEntitled}
+            onCreditsUpdated={props.onCreditsUpdated}
             onRequestUpgrade={props.onRequestUpgrade}
             toast={props.toast}
           />

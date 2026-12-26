@@ -61,7 +61,7 @@ export const POLICIES: Record<PolicySlug, PolicyContent> = {
       },
       {
         heading: "5. Updates & Contact",
-        body: "Material updates to this policy will appear on this page with an updated effective date. For privacy requests, contact Rupraj via https://rupraj.co.in.",
+        body: "Material updates to this policy will appear on this page with an updated effective date. For privacy requests, email ruprajtech@gmail.com or visit https://rupraj.co.in.",
       },
     ],
   },
@@ -88,7 +88,7 @@ export const POLICIES: Record<PolicySlug, PolicyContent> = {
       },
       {
         heading: "5. How to Request a Refund",
-        body: "Please contact Rupraj at https://rupraj.co.in (or open a ticket on GitHub) with your VerseCraft @handle and Razorpay Payment ID (pay_xxx).",
+        body: "Email ruprajtech@gmail.com (or visit https://rupraj.co.in) with your VerseCraft @handle and Razorpay Payment ID (pay_xxx).",
       },
     ],
   },
@@ -103,7 +103,7 @@ export const POLICIES: Record<PolicySlug, PolicyContent> = {
       },
       {
         heading: "Payment, Refund & Account Support",
-        body: "For any Razorpay payment, pass activation, refund request, or takedown notice, please reach out through our official studio website https://rupraj.co.in and include your @handle and Payment ID (if applicable). We respond within 24–48 business hours.",
+        body: "For any Razorpay payment, pass activation, refund request, or takedown notice, email ruprajtech@gmail.com (or visit https://rupraj.co.in) and include your @handle and Payment ID (if applicable). We respond within 24–48 business hours.",
       },
       {
         heading: "Bug Reports & Feature Requests",
@@ -189,15 +189,24 @@ export function PolicyModal({ slug, onClose, onSwitch }: PolicyModalProps) {
             </div>
 
             <div className="pt-4 border-t flex flex-wrap items-center justify-between gap-2 text-xs" style={{ borderColor: "var(--line)" }}>
-              <a
-                href="https://rupraj.co.in"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 hover:underline"
-                style={{ color: "var(--accent)" }}
-              >
-                Contact Rupraj <ExternalLink className="w-3 h-3" />
-              </a>
+              <div className="flex flex-wrap items-center gap-3">
+                <a
+                  href="mailto:ruprajtech@gmail.com"
+                  className="hover:underline"
+                  style={{ color: "var(--accent)" }}
+                >
+                  ruprajtech@gmail.com
+                </a>
+                <a
+                  href="https://rupraj.co.in"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 hover:underline"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  rupraj.co.in <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
               <span style={{ color: "var(--text-subtle)" }}>
                 versecraft.pages.dev/{policy.slug}
               </span>
