@@ -68,19 +68,25 @@ export function LibraryPage({
       .finally(() => setLoading(false));
   }, [user]);
 
+  const activeExportItems = () => {
+    if (tab === "drafts") {
+      return drafts.map((d) => ({ title: d.title, content: d.content, translation: d.translation, theme: d.theme }));
+    }
+    const source = tab === "bookmarks" ? bookmarks : tab === "diwans" && selectedDiwan ? diwanVerses : myVerses;
+    return source.map((v) => ({
+      title: v.title,
+      content: v.content,
+      translation: v.translation,
+      theme: v.theme,
+    }));
+  };
+
   const exportMarkdownBook = () => {
-    const items =
-      tab === "drafts"
-        ? drafts.map((d) => ({ title: d.title, content: d.content, translation: d.translation, theme: d.theme }))
-        : (tab === "bookmarks" ? bookmarks : myVerses).map((v) => ({
-            title: v.title,
-            content: v.content,
-            translation: v.translation,
-            theme: v.theme,
-          }));
-    if (items.length === 0) return toast("No verses in this tab to export.", "info");
+    const items = activeExportItems();
+    if (items.length === 0) return toast("No verses in this view to export.", "info");
+    const bookHeading = tab === "diwans" && selectedDiwan ? selectedDiwan.title : "VerseCraft Anthology";
     const md = [
-      `# VerseCraft Anthology`,
+      `# ${bookHeading}`,
       `Exported ${new Date().toLocaleDateString()}`,
       "",
       ...items.flatMap((it, i) => [
@@ -105,10 +111,7 @@ export function LibraryPage({
   };
 
   const copyAll = () => {
-    const items =
-      tab === "drafts"
-        ? drafts.map((d) => `${d.title ? d.title + "\n" : ""}${d.content}`)
-        : (tab === "bookmarks" ? bookmarks : myVerses).map((v) => `${v.title ? v.title + "\n" : ""}${v.content}`);
+    const items = activeExportItems().map((it) => `${it.title ? it.title + "\n" : ""}${it.content}`);
     if (items.length === 0) return toast("Nothing to copy.", "info");
     void navigator.clipboard.writeText(items.join("\n\n— ✦ —\n\n"));
     toast(`Copied ${items.length} verses to clipboard!`, "success");
@@ -135,8 +138,16 @@ export function LibraryPage({
 
   const openDiwan = async (d: DiwanRecord) => {
     setSelectedDiwan(d);
-    const res = await api.diwanVerses(d.id);
-    setDiwanVerses(res.verses);
+    setDiwanVerses([]);
+    setLoading(true);
+    try {
+      const res = await api.diwanVerses(d.id);
+      setDiwanVerses(res.verses);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not open Diwan.", "error");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -210,7 +221,7 @@ export function LibraryPage({
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 items-start">
             {drafts.map((d) => (
               <div
                 key={d.id}
@@ -274,7 +285,7 @@ export function LibraryPage({
             );
           }
           return (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 items-start">
               {list.map((v) => (
                 <div
                   key={v.id}
@@ -294,9 +305,15 @@ export function LibraryPage({
                         type="button"
                         onClick={async (e) => {
                           e.stopPropagation();
-                          await api.deleteVerse(v.id);
-                          setMyVerses((prev) => prev.filter((x) => x.id !== v.id));
-                          toast("Verse deleted", "info");
+                          try {
+                            await api.deleteVerse(v.id);
+                            setMyVerses((prev) => prev.filter((x) => x.id !== v.id));
+                            setBookmarks((prev) => prev.filter((x) => x.id !== v.id));
+                            setDiwanVerses((prev) => prev.filter((x) => x.id !== v.id));
+                            toast("Verse deleted", "info");
+                          } catch (err) {
+                            toast(err instanceof Error ? err.message : "Could not delete verse.", "error");
+                          }
                         }}
                         className="p-1.5 rounded-lg hover:bg-[var(--rose-soft)] hover:text-[var(--rose)] cursor-pointer"
                         style={{ color: "var(--text-subtle)" }}
@@ -325,13 +342,22 @@ export function LibraryPage({
             </button>
             <h2 className="atelier-serif text-3xl">{selectedDiwan.title}</h2>
             <p className="text-sm" style={{ color: "var(--text-muted)" }}>{selectedDiwan.description}</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {diwanVerses.map((v) => (
-                <div key={v.id} onClick={() => onOpenVerse(v)} className="atelier-card overflow-hidden cursor-pointer">
-                  <VersePoster title={v.title} authorName={v.authorName} content={v.content} translation={v.translation} design={v.design} scale={0.34} />
-                </div>
-              ))}
-            </div>
+            {diwanVerses.length === 0 ? (
+              <div className="atelier-card p-10 text-center space-y-2">
+                <p className="atelier-serif text-xl">This Diwan is waiting for its first verse</p>
+                <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                  Open any poem in Discover or your Published tab and pick &ldquo;{selectedDiwan.title}&rdquo; from &ldquo;Add to Diwan…&rdquo;.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-start">
+                {diwanVerses.map((v) => (
+                  <div key={v.id} onClick={() => onOpenVerse(v)} className="atelier-card overflow-hidden cursor-pointer">
+                    <VersePoster title={v.title} authorName={v.authorName} content={v.content} translation={v.translation} design={v.design} scale={0.34} />
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
@@ -395,9 +421,13 @@ export function LibraryPage({
                       type="button"
                       onClick={async (e) => {
                         e.stopPropagation();
-                        await api.deleteDiwan(d.id);
-                        setDiwans((prev) => prev.filter((x) => x.id !== d.id));
-                        toast("Diwan deleted", "info");
+                        try {
+                          await api.deleteDiwan(d.id);
+                          setDiwans((prev) => prev.filter((x) => x.id !== d.id));
+                          toast("Diwan deleted", "info");
+                        } catch (err) {
+                          toast(err instanceof Error ? err.message : "Could not delete Diwan.", "error");
+                        }
                       }}
                       className="p-1.5 rounded-lg hover:bg-[var(--rose-soft)] hover:text-[var(--rose)] cursor-pointer"
                       style={{ color: "var(--text-subtle)" }}

@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Bookmark,
+  BookOpen,
   Check,
   Copy,
   Download,
@@ -11,7 +12,7 @@ import {
   Volume2,
   X,
 } from "lucide-react";
-import type { VerseRecord } from "@shared/types";
+import type { DiwanRecord, VerseRecord } from "@shared/types";
 import { api } from "@/lib/api";
 import { exportVerseBlob } from "@/lib/canvasRenderer";
 import { VersePoster } from "@/components/ui/VersePoster";
@@ -36,6 +37,36 @@ export function VerseModal({
   signedIn,
 }: VerseModalProps) {
   const [copiedLink, setCopiedLink] = useState(false);
+  const [diwans, setDiwans] = useState<DiwanRecord[]>([]);
+  const [selectedDiwanId, setSelectedDiwanId] = useState("");
+  const [addingDiwan, setAddingDiwan] = useState(false);
+
+  useEffect(() => {
+    if (!verse || !signedIn) {
+      setDiwans([]);
+      setSelectedDiwanId("");
+      return;
+    }
+    api
+      .listDiwans()
+      .then((r) => setDiwans(r.diwans))
+      .catch(() => {});
+  }, [verse?.id, signedIn]);
+
+  const handleAddToDiwan = async (diwanId: string) => {
+    if (!verse || !diwanId) return;
+    setAddingDiwan(true);
+    try {
+      await api.addToDiwan(diwanId, verse.id);
+      const target = diwans.find((d) => d.id === diwanId);
+      toast(`Added to "${target?.title || "Diwan"}"!`, "success");
+      setSelectedDiwanId("");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not add to Diwan.", "error");
+    } finally {
+      setAddingDiwan(false);
+    }
+  };
 
   const shareUrl = verse ? `${window.location.origin}/v/${verse.slug}` : "";
 
@@ -237,6 +268,29 @@ export function VerseModal({
                   Listen
                 </button>
               </div>
+
+              {signedIn && diwans.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <BookOpen className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--accent)" }} />
+                  <select
+                    value={selectedDiwanId}
+                    disabled={addingDiwan}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSelectedDiwanId(val);
+                      if (val) void handleAddToDiwan(val);
+                    }}
+                    className="atelier-input flex-1 px-2.5 py-1.5 text-xs"
+                  >
+                    <option value="">Add to Diwan…</option>
+                    {diwans.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.title} ({d.verseCount})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <button
                 type="button"

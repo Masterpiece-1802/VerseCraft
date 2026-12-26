@@ -118,6 +118,13 @@ diwanRoutes.post("/:id/items", async (c) => {
   const diwan = await c.env.DB.prepare("SELECT id, user_id FROM diwans WHERE id = ?").bind(id).first<{ id: string; user_id: string }>();
   if (!diwan || diwan.user_id !== user.id) return c.json({ error: "Not found." }, 404);
 
+  const verse = await c.env.DB.prepare(
+    "SELECT id FROM verses WHERE id = ? AND (visibility != 'private' OR author_id = ?)"
+  )
+    .bind(body.verseId, user.id)
+    .first<{ id: string }>();
+  if (!verse) return c.json({ error: "Verse not found." }, 404);
+
   await c.env.DB.batch([
     c.env.DB.prepare("INSERT OR IGNORE INTO diwan_items (diwan_id, verse_id, sort_order, added_at) VALUES (?, ?, 0, ?)").bind(id, body.verseId, Date.now()),
     c.env.DB.prepare("UPDATE diwans SET updated_at = ? WHERE id = ?").bind(Date.now(), id),

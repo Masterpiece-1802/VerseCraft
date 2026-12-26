@@ -523,7 +523,15 @@ app.get("/v/:slug", async (c) => {
     const descText = row.content.replace(/\s+/g, " ").slice(0, 175);
     const ogDesc = escapeHtml(descText);
     const ogImage = `${origin}/api/og/${encodeURIComponent(slug)}`;
-    const ogImageType = "image/webp";
+    let ogImageType = "image/webp";
+    if (row.has_thumbnail !== 1) {
+      let hasStaticWebp = false;
+      if (/^[a-z0-9-]+$/.test(slug)) {
+        const probe = await c.env.ASSETS.fetch(new Request(new URL(`/og/${slug}.webp`, c.req.url), { method: "HEAD" })).catch(() => null);
+        hasStaticWebp = Boolean(probe?.ok && (probe.headers.get("content-type") || "").startsWith("image/"));
+      }
+      if (!hasStaticWebp) ogImageType = "image/svg+xml";
+    }
     const tags = safeJsonParse<string[]>(row.tags_json, []);
     const langCode: Record<string, string> = {
       english: "en",
