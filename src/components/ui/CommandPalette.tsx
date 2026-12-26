@@ -4,6 +4,7 @@ import {
   BookOpen,
   CalendarDays,
   Compass,
+  ExternalLink,
   Feather,
   Moon,
   Radio,
@@ -49,6 +50,12 @@ export function CommandPalette({
       label: uiTheme === "dark" ? "Switch to Washi Parchment (Light)" : "Switch to Midnight Ink (Dark)",
       icon: uiTheme === "dark" ? Sun : Moon,
       run: onToggleTheme,
+    },
+    {
+      id: "rupraj",
+      label: "Colophon — Crafted by Rupraj (rupraj.co.in)",
+      icon: ExternalLink,
+      run: () => window.open("https://rupraj.co.in", "_blank", "noopener,noreferrer"),
     },
   ];
 

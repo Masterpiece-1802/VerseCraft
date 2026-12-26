@@ -959,6 +959,22 @@ export function LeftPanel({
           </>
         )}
       </div>
+
+      {/* Whisper-quiet atelier colophon imprint */}
+      <div
+        className="shrink-0 px-4 py-2 border-t flex items-center justify-between text-[10px]"
+        style={{ borderColor: "var(--line)", color: "var(--text-subtle)" }}
+      >
+        <span className="tracking-wider uppercase">Atelier Edition</span>
+        <a
+          href="https://rupraj.co.in"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="transition-colors hover:text-[var(--accent)]"
+        >
+          Crafted by <span style={{ color: "var(--accent)" }}>Rupraj ↗</span>
+        </a>
+      </div>
     </div>
   );
 }

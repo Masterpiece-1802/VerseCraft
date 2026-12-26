@@ -3,6 +3,7 @@
 [![Live Demo](https://img.shields.io/badge/Live-versecraft.pages.dev-D4A853?style=flat-square)](https://versecraft.pages.dev)
 [![Platform](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20Pages%20%2B%20AI-F38020?style=flat-square&logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/)
 [![Budget](https://img.shields.io/badge/Hosting-100%25%20Free%20Tier-6E9A7E?style=flat-square)](https://versecraft.pages.dev)
+[![Crafted by Rupraj](https://img.shields.io/badge/Crafted%20by-Rupraj-D4A853?style=flat-square)](https://rupraj.co.in)
 [![License: MIT](https://img.shields.io/badge/License-MIT-A69B8D?style=flat-square)](./LICENSE)
 
 A museum-grade creative studio, multilingual community anthology, and live poetry room built completely on the **Cloudflare Free Tier**.
@@ -106,3 +107,7 @@ npm run deploy
 ## License
 
 Licensed under the [MIT License](./LICENSE) © 2026 Mohit Shirsath (Masterpiece-1802).
+
+---
+
+*Colophon — Engineered & crafted by [Rupraj](https://rupraj.co.in).*

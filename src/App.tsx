@@ -438,6 +438,41 @@ export function App() {
         )}
       </main>
 
+      {/* Editorial Colophon Footer on non-Studio views */}
+      {nav !== "studio" && (
+        <footer
+          className="mt-10 border-t px-4 py-10 text-center"
+          style={{ borderColor: "var(--line)" }}
+        >
+          <div className="max-w-xl mx-auto space-y-2">
+            <div className="flex items-center justify-center gap-3" style={{ color: "var(--accent)" }}>
+              <span className="h-px w-12" style={{ background: "var(--line-strong)" }} />
+              <span className="text-xs">✦</span>
+              <span className="h-px w-12" style={{ background: "var(--line-strong)" }} />
+            </div>
+            <p className="text-[10px] uppercase tracking-[0.28em]" style={{ color: "var(--text-subtle)" }}>
+              Colophon
+            </p>
+            <p className="atelier-editorial italic text-sm" style={{ color: "var(--text-muted)" }}>
+              Typeset in Instrument Serif, Cormorant Garamond &amp; Nastaliq —
+              quietly bound for writers everywhere.
+            </p>
+            <p className="text-xs pt-1" style={{ color: "var(--text-subtle)" }}>
+              Engineered &amp; crafted by{" "}
+              <a
+                href="https://rupraj.co.in"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium transition-opacity hover:opacity-80 underline decoration-[var(--accent)] underline-offset-4"
+                style={{ color: "var(--accent)" }}
+              >
+                Rupraj ↗
+              </a>
+            </p>
+          </div>
+        </footer>
+      )}
+
       <VerseModal
         verse={modalVerse}
         onClose={() => {
