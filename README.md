@@ -2,8 +2,7 @@
 
 A museum-grade creative studio, community anthology, and live poetry room built entirely on the **Cloudflare Free Tier**.
 
-- **Live App:** [versecraft.mrshirsath1802.workers.dev](https://versecraft.mrshirsath1802.workers.dev)
-- **Legacy Redirect:** [versecraft.pages.dev](https://versecraft.pages.dev)
+- **Live App:** [versecraft.pages.dev](https://versecraft.pages.dev)
 - **Repository:** [Masterpiece-1802/VerseCraft](https://github.com/Masterpiece-1802/VerseCraft)
 
 ---

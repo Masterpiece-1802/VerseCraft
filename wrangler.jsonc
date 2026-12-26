@@ -4,7 +4,7 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-20",
   "compatibility_flags": ["nodejs_compat"],
-  "workers_dev": true,
+  "workers_dev": false,
   "assets": {
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
@@ -67,7 +67,7 @@
   },
   "vars": {
     "APP_NAME": "VerseCraft",
-    "APP_URL": "https://versecraft.mrshirsath1802.workers.dev",
+    "APP_URL": "https://versecraft.pages.dev",
     "AI_TEXT_MODEL": "@cf/google/gemma-4-26b-a4b-it",
     "AI_IMAGE_MODEL": "@cf/black-forest-labs/flux-1-schnell",
     "AI_EMBED_MODEL": "@cf/baai/bge-m3",
