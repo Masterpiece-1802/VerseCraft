@@ -260,7 +260,7 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className={`min-h-screen flex flex-col ${nav === "studio" ? "lg:h-screen lg:overflow-hidden" : ""}`}>
       {/* Slim Frosted Studio Navigation */}
       <header
         className="sticky top-0 z-40 h-14 px-3 sm:px-5 flex items-center justify-between border-b backdrop-blur-xl"

@@ -620,7 +620,7 @@ export async function renderVerseCanvas(
     } catch {
       // Ignore
     }
-    transLines = wrapLines(ctx, input.translation.trim(), boxMaxW * 0.92).slice(0, 6);
+    transLines = wrapLines(ctx, input.translation.trim(), boxMaxW * 0.96).slice(0, 6);
   }
   const transBlockH = transLines.length > 0 ? transLines.length * transLinePx + 42 * fontScale : 0;
 
@@ -748,7 +748,7 @@ export async function renderVerseCanvas(
 
     ctx.direction = detectScript(input.translation) === "arabic" ? "rtl" : "ltr";
     ctx.font = `italic 400 ${transFontPx}px ${transFontMeta.family}`;
-    ctx.fillStyle = hexToRgba(d.textColor, 0.78);
+    ctx.fillStyle = hexToRgba(d.textColor, 0.88);
     ctx.textAlign = d.textAlign;
     ctx.textBaseline = "top";
     transLines.forEach((line, idx) => {

@@ -59,7 +59,7 @@ export const THEMES: ThemeMeta[] = [
   {
     id: "sufi",
     label: "Sufi",
-    subtitle: "Amber & Incense",
+    subtitle: "Amber & Glow",
     swatch: "#1F170F",
     accent: "#E6B86A",
     overlayTint: "#140D06",
@@ -70,7 +70,7 @@ export const THEMES: ThemeMeta[] = [
   {
     id: "rise",
     label: "Rise",
-    subtitle: "Dawn & Terracotta",
+    subtitle: "Dawn & Clay",
     swatch: "#261914",
     accent: "#F2B680",
     overlayTint: "#160D09",

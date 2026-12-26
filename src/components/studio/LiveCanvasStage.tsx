@@ -129,9 +129,9 @@ export function LiveCanvasStage({
   const isWide = dims.width > dims.height;
 
   return (
-    <div className="flex flex-col items-center justify-between h-full w-full px-3 py-3 lg:py-4 gap-3 min-h-[520px]">
+    <div className="flex flex-col items-center justify-between h-full w-full px-4 py-3 gap-2.5 min-h-0 overflow-hidden">
       {/* Compact top aspect bar */}
-      <div className="flex flex-wrap items-center justify-center gap-1.5 px-2 py-1.5 rounded-full atelier-surface">
+      <div className="flex flex-wrap items-center justify-center gap-1 px-2 py-1 rounded-full atelier-surface shrink-0">
         {ASPECT_RATIOS.map((ar) => {
           const active = draft.design.aspectRatio === ar.id;
           return (
@@ -153,7 +153,7 @@ export function LiveCanvasStage({
       </div>
 
       {/* Hero framed canvas with direct-manipulation drag */}
-      <div className="flex-1 w-full flex items-center justify-center min-h-0">
+      <div className="flex-1 w-full flex items-center justify-center min-h-0 overflow-hidden py-1">
         <div
           ref={frameRef}
           onPointerDown={onPointerDown}
@@ -163,10 +163,10 @@ export function LiveCanvasStage({
           className="relative rounded-2xl overflow-hidden select-none touch-none shadow-[var(--shadow-lg)] transition-[aspect-ratio] duration-300"
           style={{
             aspectRatio: `${dims.width} / ${dims.height}`,
-            maxHeight: isWide ? "52vh" : "68vh",
-            maxWidth: isWide ? "100%" : "min(100%, 440px)",
-            width: isWide ? "min(100%, 640px)" : "auto",
-            height: isWide ? "auto" : "min(68vh, 560px)",
+            maxHeight: "100%",
+            maxWidth: "100%",
+            height: isWide ? "auto" : "100%",
+            width: isWide ? "min(100%, 660px)" : "auto",
             cursor: dragging ? "grabbing" : "grab",
             border: "1px solid var(--line-strong)",
           }}
@@ -202,7 +202,7 @@ export function LiveCanvasStage({
       </div>
 
       {/* Bottom sleek canvas controls */}
-      <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-full atelier-surface">
+      <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-full atelier-surface shrink-0">
         <button
           type="button"
           onClick={onUndo}

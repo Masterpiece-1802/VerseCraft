@@ -58,7 +58,9 @@ export function DailyPage({ onUsePrompt, onRemixDaily }: DailyPageProps) {
           <Flame className="w-4 h-4" style={{ color: "var(--accent)" }} />
           <div>
             <p className="text-sm font-semibold leading-none">{streak} day streak</p>
-            <p className="text-[10px]" style={{ color: "var(--text-subtle)" }}>{writingDays.length} days written</p>
+            <p className="text-[10px]" style={{ color: "var(--text-subtle)" }}>
+              {writingDays.length} {writingDays.length === 1 ? "day" : "days"} written
+            </p>
           </div>
         </div>
       </div>

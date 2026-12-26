@@ -24,7 +24,7 @@ export function StudioPage(props: StudioPageProps) {
   const [mobilePane, setMobilePane] = useState<"write" | "preview" | "design">("write");
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 h-[calc(100vh-56px)]">
+    <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
       {/* Mobile-only pane switcher */}
       <div className="lg:hidden flex items-center gap-1 px-3 py-2 border-b" style={{ borderColor: "var(--line)" }}>
         {(
@@ -72,7 +72,7 @@ export function StudioPage(props: StudioPageProps) {
         </aside>
 
         <section
-          className={`${mobilePane === "preview" ? "flex" : "hidden"} lg:flex flex-col min-h-0 overflow-y-auto items-center justify-center atelier-bg`}
+          className={`${mobilePane === "preview" ? "flex" : "hidden"} lg:flex flex-col min-h-0 h-full overflow-hidden items-center justify-center atelier-bg`}
         >
           <LiveCanvasStage
             draft={props.draft}
