@@ -322,13 +322,18 @@ export function UpgradeModal({
               </div>
             )}
 
-            {/* Trust footer */}
+            {/* Trust & Legal footer (required for Razorpay Live Mode) */}
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]" style={{ color: "var(--text-subtle)" }}>
               <span className="flex items-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5" style={{ color: "var(--sage)" }} />
                 Secured by Razorpay · UPI, GPay, PhonePe, Cards &amp; Netbanking
               </span>
-              <span>Instant automatic unlock · Zero recurring auto-debit surprises</span>
+              <span className="flex flex-wrap items-center gap-3">
+                <a href="/terms" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--accent)]">Terms</a>
+                <a href="/privacy" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--accent)]">Privacy</a>
+                <a href="/refunds" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--accent)]">Refunds</a>
+                <a href="/contact" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--accent)]">Contact</a>
+              </span>
             </div>
           </motion.div>
         </motion.div>

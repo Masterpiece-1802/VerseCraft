@@ -9,8 +9,10 @@
 A museum-grade creative studio, multilingual community anthology, and live poetry room built completely on the **Cloudflare Free Tier**.
 
 - **Live App:** [versecraft.pages.dev](https://versecraft.pages.dev)
+- **Pricing & Creator Pass:** [versecraft.pages.dev/pricing](https://versecraft.pages.dev/pricing)
 - **Repository:** [Masterpiece-1802/VerseCraft](https://github.com/Masterpiece-1802/VerseCraft)
 - **Sitemap:** [versecraft.pages.dev/sitemap.xml](https://versecraft.pages.dev/sitemap.xml)
+- **Policies (Razorpay-Ready):** [Terms](https://versecraft.pages.dev/terms) · [Privacy](https://versecraft.pages.dev/privacy) · [Refunds](https://versecraft.pages.dev/refunds) · [Contact](https://versecraft.pages.dev/contact)
 
 ---
 
@@ -47,7 +49,9 @@ A museum-grade creative studio, multilingual community anthology, and live poetr
 ### SEO, Rich Results & PWA
 - Google Search Console verified (`google-site-verification`)
 - Dynamic **`/sitemap.xml`** (lists homepage + all public D1 verses) and **`/robots.txt`**
-- **JSON-LD Schema.org** structured data (`WebSite` with `SearchAction` + `WebApplication` on `/`, `CreativeWork` + `BreadcrumbList` on `/v/:slug`)
+- **JSON-LD Schema.org** structured data (`WebSite` with `SearchAction` + `WebApplication` with INR `Offer` catalog on `/`, `CreativeWork` + `BreadcrumbList` on `/v/:slug`)
+- **Razorpay Live-Mode compliance routes** with SSR metadata & `<noscript>` content: `/pricing`, `/terms`, `/privacy`, `/refunds`, `/contact`
+- Security headers via `public/_headers` + Worker middleware (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`)
 - Server-side Open Graph, Twitter Card, canonical URL, and semantic `<noscript><article>` injection on every `/v/:slug` share link
 - Raster `1200×630` social card (`/og-default.png`), Apple touch icon, maskable PWA icons (`192`/`512`), security headers, and dual themes (**Midnight Ink** / **Washi Parchment**)
 
@@ -121,7 +125,7 @@ npx wrangler secret put RAZORPAY_WEBHOOK_SECRET --name versecraft
 
 ## License
 
-Licensed under the [MIT License](./LICENSE) © 2026 Mohit Shirsath (Masterpiece-1802).
+Licensed under the [MIT License](./LICENSE) © 2026 Mohit Shirsath / Rupraj ([rupraj.co.in](https://rupraj.co.in)).
 
 ---
 

@@ -327,8 +327,19 @@ app.get("/sitemap.xml", async (c) => {
   ).all<{ slug: string; updated_at: number }>();
 
   const todayIso = new Date().toISOString().slice(0, 10);
+  const staticPages = [
+    { path: "/", priority: "1.0", freq: "daily" },
+    { path: "/pricing", priority: "0.9", freq: "weekly" },
+    { path: "/terms", priority: "0.4", freq: "monthly" },
+    { path: "/privacy", priority: "0.4", freq: "monthly" },
+    { path: "/refunds", priority: "0.4", freq: "monthly" },
+    { path: "/contact", priority: "0.5", freq: "monthly" },
+  ];
   const urls = [
-    `  <url>\n    <loc>${escapeHtml(`${origin}/`)}</loc>\n    <lastmod>${todayIso}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>`,
+    ...staticPages.map(
+      (p) =>
+        `  <url>\n    <loc>${escapeHtml(`${origin}${p.path}`)}</loc>\n    <lastmod>${todayIso}</lastmod>\n    <changefreq>${p.freq}</changefreq>\n    <priority>${p.priority}</priority>\n  </url>`
+    ),
     ...(rows.results || []).map((r) => {
       const lastmod = new Date(r.updated_at || Date.now()).toISOString().slice(0, 10);
       return `  <url>\n    <loc>${escapeHtml(`${origin}/v/${r.slug}`)}</loc>\n    <lastmod>${lastmod}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>`;
@@ -446,6 +457,61 @@ app.get("/v/:slug", async (c) => {
 
   return c.html(html);
 });
+
+// SSR metadata + <noscript> content for Razorpay-required policy & pricing routes
+const STATIC_ROUTE_META: Record<string, { title: string; desc: string; heading: string; body: string }> = {
+  "/pricing": {
+    title: "Pricing — VerseCraft Creator Pass (Free, ₹149, ₹299/yr)",
+    desc: "Compare VerseCraft Free, Signature Pass (₹149 one-time), Atelier Pro (₹299/year), and AI Spark Pack (₹49). Instant UPI activation via Razorpay.",
+    heading: "VerseCraft Pricing — Free, Signature Pass ₹149, Atelier Pro ₹299/yr",
+    body: "Start free forever. Upgrade to Signature Pass (₹149 one-time) to remove the VerseCraft watermark, add your custom @handle signature, export 2160p Ultra-HD & ZIP carousels, unlock 8 Festival & Shaadi gold-foil backdrops, and save 3 Brand Kits. Atelier Pro (₹299/year) adds 3× AI Muse, 2× Flux art & Aura voice quotas, Motion Loops, unlimited Brand Kits, and a verified gold badge. Top up +40 AI credits anytime for ₹49.",
+  },
+  "/terms": {
+    title: "Terms & Conditions — VerseCraft",
+    desc: "Terms of service for VerseCraft (versecraft.pages.dev), operated by Rupraj (rupraj.co.in).",
+    heading: "Terms & Conditions",
+    body: "Users retain 100% copyright to their original poetry and shayari. Digital passes unlock instantly upon verified Razorpay payment. No hidden recurring auto-debits. Operated by Rupraj (https://rupraj.co.in).",
+  },
+  "/privacy": {
+    title: "Privacy Policy — VerseCraft",
+    desc: "Privacy policy explaining local-first drafts, minimal account storage in Cloudflare D1, and secure Razorpay payment handling.",
+    heading: "Privacy Policy",
+    body: "Guest drafts stay in localStorage. Optional accounts store only handle, display pen name, optional bio, and a salted PBKDF2 password hash. Card/UPI details are handled exclusively by Razorpay and never stored by VerseCraft.",
+  },
+  "/refunds": {
+    title: "Cancellation & Refund Policy — VerseCraft",
+    desc: "7-day refund guarantee on VerseCraft Signature Pass, Atelier Pro, and AI Spark Pack digital purchases via Razorpay.",
+    heading: "Cancellation & Refund Policy",
+    body: "Digital entitlements unlock immediately upon payment. Duplicate charges, failed activations, or unsatisfied buyers within 7 days are eligible for a full refund initiated within 2 business days via Razorpay.",
+  },
+  "/contact": {
+    title: "Contact & Support — VerseCraft by Rupraj",
+    desc: "Contact Rupraj (rupraj.co.in) for VerseCraft payment support, refunds, feedback, or bug reports.",
+    heading: "Contact & Support",
+    body: "VerseCraft is engineered and operated by Rupraj (https://rupraj.co.in). For Razorpay payment support, refunds, or inquiries, visit https://rupraj.co.in or open an issue at https://github.com/Masterpiece-1802/VerseCraft/issues.",
+  },
+};
+
+for (const [routePath, meta] of Object.entries(STATIC_ROUTE_META)) {
+  app.get(routePath, async (c) => {
+    const indexRes = await c.env.ASSETS.fetch(new Request(new URL("/", c.req.url)));
+    const origin = c.env.APP_URL || new URL(c.req.url).origin;
+    const url = `${origin}${routePath}`;
+    let html = await indexRes.text();
+    html = html
+      .replace(/<title>[\s\S]*?<\/title>/, `<title>${escapeHtml(meta.title)}</title>`)
+      .replace(/<meta\s+name="description"[\s\S]*?\/>/, `<meta name="description" content="${escapeHtml(meta.desc)}" />`)
+      .replace(/<link\s+rel="canonical"[\s\S]*?\/>/, `<link rel="canonical" href="${escapeHtml(url)}" />`)
+      .replace(/<meta\s+property="og:url"[\s\S]*?\/>/, `<meta property="og:url" content="${escapeHtml(url)}" />`)
+      .replace(/<meta\s+property="og:title"[\s\S]*?\/>/, `<meta property="og:title" content="${escapeHtml(meta.title)}" />`)
+      .replace(/<meta\s+property="og:description"[\s\S]*?\/>/, `<meta property="og:description" content="${escapeHtml(meta.desc)}" />`)
+      .replace(
+        /<noscript>[\s\S]*?<\/noscript>/,
+        `<noscript><main style="max-width:720px;margin:48px auto;padding:24px;font-family:Georgia,serif;color:#F4EDE0;background:#0E0D0C;line-height:1.8"><h1>${escapeHtml(meta.heading)}</h1><p>${escapeHtml(meta.body)}</p><p><a href="${escapeHtml(origin)}" style="color:#D4A853">&larr; Back to VerseCraft</a></p></main></noscript>`
+      );
+    return c.html(html);
+  });
+}
 
 // Fallback all remaining routes to Static Assets SPA
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));

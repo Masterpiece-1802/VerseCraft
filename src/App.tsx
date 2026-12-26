@@ -38,6 +38,7 @@ import { ToastStack, type ToastItem } from "@/components/ui/Toast";
 import { VerseModal } from "@/components/ui/VerseModal";
 import { AuthModal } from "@/components/ui/AuthModal";
 import { UpgradeModal } from "@/components/ui/UpgradeModal";
+import { PolicyModal, type PolicySlug } from "@/components/ui/PolicyModal";
 import { CommandPalette, type NavTab } from "@/components/ui/CommandPalette";
 import { StudioPage } from "@/pages/StudioPage";
 import { DiscoverPage } from "@/pages/DiscoverPage";
@@ -75,6 +76,10 @@ export function App() {
   const [authOpen, setAuthOpen] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [upgradeReason, setUpgradeReason] = useState<string | undefined>(undefined);
+  const [policySlug, setPolicySlug] = useState<PolicySlug | null>(() => {
+    const p = window.location.pathname.replace(/^\//, "");
+    return ["terms", "privacy", "refunds", "contact"].includes(p) ? (p as PolicySlug) : null;
+  });
   const [cmdOpen, setCmdOpen] = useState(false);
 
   // Undo / Redo history for Studio edits
@@ -101,6 +106,9 @@ export function App() {
     api.me().then((res) => setUser(res.user)).catch(() => {});
 
     const path = window.location.pathname;
+    if (path === "/pricing") {
+      setUpgradeOpen(true);
+    }
     if (path.startsWith("/v/")) {
       const slug = path.slice(3).split("/")[0];
       if (slug) {
@@ -127,6 +135,7 @@ export function App() {
         setCmdOpen(false);
         setAuthOpen(false);
         setUpgradeOpen(false);
+        setPolicySlug(null);
         setModalVerse(null);
       } else if (nav === "studio" && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
         const target = e.target as HTMLElement | null;
@@ -513,6 +522,55 @@ export function App() {
                 Rupraj ↗
               </a>
             </p>
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 pt-3 text-[11px]" style={{ color: "var(--text-subtle)" }}>
+              <button
+                type="button"
+                onClick={() => openUpgrade()}
+                className="hover:text-[var(--accent)] cursor-pointer transition-colors"
+              >
+                Pricing
+              </button>
+              <a
+                href="/terms"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setPolicySlug("terms");
+                }}
+                className="hover:text-[var(--accent)] transition-colors"
+              >
+                Terms
+              </a>
+              <a
+                href="/privacy"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setPolicySlug("privacy");
+                }}
+                className="hover:text-[var(--accent)] transition-colors"
+              >
+                Privacy
+              </a>
+              <a
+                href="/refunds"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setPolicySlug("refunds");
+                }}
+                className="hover:text-[var(--accent)] transition-colors"
+              >
+                Refunds
+              </a>
+              <a
+                href="/contact"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setPolicySlug("contact");
+                }}
+                className="hover:text-[var(--accent)] transition-colors"
+              >
+                Contact
+              </a>
+            </div>
           </div>
         </footer>
       )}
@@ -546,10 +604,29 @@ export function App() {
         open={upgradeOpen}
         user={user}
         reason={upgradeReason}
-        onClose={() => setUpgradeOpen(false)}
+        onClose={() => {
+          setUpgradeOpen(false);
+          if (window.location.pathname === "/pricing") {
+            window.history.replaceState({}, "", "/");
+          }
+        }}
         onRequestAuth={() => setAuthOpen(true)}
         onEntitled={handleEntitled}
         toast={toast}
+      />
+
+      <PolicyModal
+        slug={policySlug}
+        onClose={() => {
+          setPolicySlug(null);
+          if (["/terms", "/privacy", "/refunds", "/contact"].includes(window.location.pathname)) {
+            window.history.replaceState({}, "", "/");
+          }
+        }}
+        onSwitch={(s) => {
+          setPolicySlug(s);
+          window.history.replaceState({}, "", `/${s}`);
+        }}
       />
 
       <CommandPalette

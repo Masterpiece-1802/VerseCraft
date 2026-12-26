@@ -965,14 +965,20 @@ export function LeftPanel({
         className="shrink-0 px-4 py-2 border-t flex items-center justify-between text-[10px]"
         style={{ borderColor: "var(--line)", color: "var(--text-subtle)" }}
       >
-        <span className="tracking-wider uppercase">Atelier Edition</span>
+        <div className="flex items-center gap-2">
+          <a href="/terms" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--accent)]">Terms</a>
+          <span>·</span>
+          <a href="/privacy" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--accent)]">Privacy</a>
+          <span>·</span>
+          <a href="/refunds" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--accent)]">Refunds</a>
+        </div>
         <a
           href="https://rupraj.co.in"
           target="_blank"
           rel="noopener noreferrer"
           className="transition-colors hover:text-[var(--accent)]"
         >
-          Crafted by <span style={{ color: "var(--accent)" }}>Rupraj ↗</span>
+          by <span style={{ color: "var(--accent)" }}>Rupraj ↗</span>
         </a>
       </div>
     </div>
