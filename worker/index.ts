@@ -313,9 +313,9 @@ app.get("/v/:slug", async (c) => {
     const ogImage = `${origin}/api/og/${encodeURIComponent(slug)}`;
 
     html = html
-      .replace(/<title>.*?<\/title>/, `<title>${ogTitle}</title>`)
-      .replace(/<meta property="og:title"[^>]*>/, `<meta property="og:title" content="${ogTitle}" />`)
-      .replace(/<meta property="og:description"[^>]*>/, `<meta property="og:description" content="${ogDesc}" />`)
+      .replace(/<title>[\s\S]*?<\/title>/, `<title>${ogTitle}</title>`)
+      .replace(/<meta\s+property="og:title"[\s\S]*?\/>/, `<meta property="og:title" content="${ogTitle}" />`)
+      .replace(/<meta\s+property="og:description"[\s\S]*?\/>/, `<meta property="og:description" content="${ogDesc}" />`)
       .replace(
         "</head>",
         `<meta property="og:image" content="${escapeHtml(ogImage)}" />

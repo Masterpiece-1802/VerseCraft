@@ -127,37 +127,26 @@ export async function generateNeuralSpeech(
   text: string,
   speaker = "asteria"
 ): Promise<{ bytes: Uint8Array; contentType: string }> {
-  const model = env.AI_TTS_MODEL || "@cf/deepgram/aura-1";
   const cleanText = text.replace(/\n+/g, ". ").slice(0, 650);
-  const result = (await env.AI.run(
-    model as Parameters<Ai["run"]>[0],
+  const resp = await env.AI.run(
+    "@cf/deepgram/aura-1",
     {
       text: cleanText,
-      speaker,
+      speaker: speaker as "asteria" | "luna" | "orion" | "arcas" | "angus" | "stella",
       encoding: "mp3",
-      container: "none",
-    } as Record<string, unknown>
-  )) as ReadableStream<Uint8Array> | { audio?: string } | ArrayBuffer;
+    },
+    { returnRawResponse: true }
+  );
 
-  if (result instanceof ReadableStream) {
-    const buf = await new Response(result).arrayBuffer();
-    return { bytes: new Uint8Array(buf), contentType: "audio/mpeg" };
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => "");
+    throw new Error(`Aura TTS HTTP ${resp.status}: ${errText.slice(0, 160)}`);
   }
-  if (result instanceof ArrayBuffer) {
-    return { bytes: new Uint8Array(result), contentType: "audio/mpeg" };
-  }
-  if (result && typeof result === "object" && "audio" in result && typeof result.audio === "string") {
-    const bin = atob(result.audio);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return { bytes, contentType: "audio/mpeg" };
-  }
-  if (result instanceof Response) {
-    const buf = await result.arrayBuffer();
-    return { bytes: new Uint8Array(buf), contentType: result.headers.get("content-type") || "audio/mpeg" };
-  }
-
-  throw new Error("Unexpected audio response format from Workers AI");
+  const buf = await resp.arrayBuffer();
+  return {
+    bytes: new Uint8Array(buf),
+    contentType: resp.headers.get("content-type") || "audio/mpeg",
+  };
 }
 
 export async function analyzeCraft(env: Env, content: string, language: string): Promise<CraftAnalysis> {
