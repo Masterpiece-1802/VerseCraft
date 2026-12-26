@@ -393,7 +393,9 @@ export function App() {
                     window.history.replaceState({}, "", "/");
                   }
                 }}
-                className="relative px-2.5 sm:px-3.5 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                title={item.label}
+                aria-label={item.label}
+                className="relative px-2.5 sm:px-3 lg:px-3.5 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
                 style={{ color: active ? "var(--text)" : "var(--text-muted)" }}
               >
                 {active && (
@@ -405,7 +407,7 @@ export function App() {
                   />
                 )}
                 <Icon className="w-3.5 h-3.5" style={{ color: active ? "var(--accent)" : undefined }} />
-                <span className="hidden md:inline">{item.label}</span>
+                <span className="hidden lg:inline">{item.label}</span>
               </button>
             );
           })}

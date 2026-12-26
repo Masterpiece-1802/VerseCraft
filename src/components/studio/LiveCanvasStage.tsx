@@ -32,7 +32,9 @@ export function LiveCanvasStage({
   canCustomizeWatermark,
 }: LiveCanvasStageProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const frameRef = useRef<HTMLDivElement | null>(null);
+  const [stageSize, setStageSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const [showSafeZone, setShowSafeZone] = useState(false);
   const [motionOn, setMotionOn] = useState(true);
   const [dragging, setDragging] = useState(false);
@@ -40,6 +42,44 @@ export function LiveCanvasStage({
   const dragStartRef = useRef<{ px: number; py: number; origX: number; origY: number } | null>(null);
 
   const dims = getAspectDimensions(draft.design.aspectRatio);
+
+  // Measure available stage space so the canvas frame hugs the exact aspect ratio with zero letterboxing
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      setStageSize({ w: r.width, h: r.height });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const targetRatio = dims.width / dims.height;
+  let frameStyle: React.CSSProperties;
+  if (stageSize.w > 20 && stageSize.h > 20) {
+    const padH = Math.max(40, stageSize.h - 8);
+    const padW = Math.max(40, stageSize.w);
+    const fitW = padW / padH > targetRatio ? padH * targetRatio : padW;
+    const fitH = fitW / targetRatio;
+    frameStyle = {
+      width: `${Math.floor(fitW)}px`,
+      height: `${Math.floor(fitH)}px`,
+      cursor: dragging ? "grabbing" : "grab",
+      border: "1px solid var(--line-strong)",
+    };
+  } else {
+    frameStyle = {
+      aspectRatio: `${dims.width} / ${dims.height}`,
+      maxHeight: "100%",
+      maxWidth: "100%",
+      width: dims.width > dims.height ? "min(100%, 660px)" : "auto",
+      cursor: dragging ? "grabbing" : "grab",
+      border: "1px solid var(--line-strong)",
+    };
+  }
   const dateLabel = new Date(draft.updatedAt).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
@@ -129,8 +169,6 @@ export function LiveCanvasStage({
     dragStartRef.current = null;
   };
 
-  const isWide = dims.width > dims.height;
-
   return (
     <div className="flex flex-col items-center justify-between h-full w-full px-4 py-3 gap-2.5 min-h-0 overflow-hidden">
       {/* Compact top aspect bar */}
@@ -156,25 +194,17 @@ export function LiveCanvasStage({
       </div>
 
       {/* Hero framed canvas with direct-manipulation drag */}
-      <div className="flex-1 w-full flex items-center justify-center min-h-0 overflow-hidden py-1">
+      <div ref={stageRef} className="flex-1 w-full flex items-center justify-center min-h-0 overflow-hidden py-1">
         <div
           ref={frameRef}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
-          className="relative rounded-2xl overflow-hidden select-none touch-none shadow-[var(--shadow-lg)] transition-[aspect-ratio] duration-300"
-          style={{
-            aspectRatio: `${dims.width} / ${dims.height}`,
-            maxHeight: "100%",
-            maxWidth: "100%",
-            height: isWide ? "auto" : "100%",
-            width: isWide ? "min(100%, 660px)" : "auto",
-            cursor: dragging ? "grabbing" : "grab",
-            border: "1px solid var(--line-strong)",
-          }}
+          className="relative rounded-2xl overflow-hidden select-none touch-none shadow-[var(--shadow-lg)] transition-[width,height] duration-200"
+          style={frameStyle}
         >
-          <canvas ref={canvasRef} className="block w-full h-full object-contain" />
+          <canvas ref={canvasRef} className="block w-full h-full" />
 
           {/* Magnetic center guide lines during drag */}
           {snapGuide.x && (
