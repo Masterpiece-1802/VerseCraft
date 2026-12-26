@@ -111,19 +111,19 @@ export function LeftPanel({
     }, 0);
   };
 
-  const handleContentChange = (value: string) => {
+  const handleContentChange = (value: string, extraPatch: Partial<DraftVerse> = {}) => {
     const nextScript = detectScript(value);
-    onUpdate({ content: value });
-    // Gently auto-switch to matching script font if user begins writing Devanagari or Urdu
     const currentFont = FONTS.find((f) => f.id === draft.design.fontId);
     if (nextScript === "arabic" && currentFont?.script !== "arabic") {
       onUpdateDesign({ fontId: "NotoNastaliqUrdu", lineHeight: 2.0 });
-      onUpdate({ content: value, language: "urdu" });
+      onUpdate({ ...extraPatch, content: value, language: "urdu" });
       toast("Switched to Nastaliq font for Urdu script", "info");
     } else if (nextScript === "devanagari" && currentFont?.script !== "devanagari") {
       onUpdateDesign({ fontId: "NotoSerifDevanagari", lineHeight: 1.7 });
-      onUpdate({ content: value, language: "hindi" });
+      onUpdate({ ...extraPatch, content: value, language: "hindi" });
       toast("Switched to Devanagari font", "info");
+    } else {
+      onUpdate({ ...extraPatch, content: value });
     }
   };
 
@@ -675,15 +675,13 @@ export function LeftPanel({
                   <button
                     type="button"
                     onClick={() => {
-                      onUpdate({
+                      handleContentChange(aiResult.verse, {
                         title: aiResult.title || draft.title,
-                        content: aiResult.verse,
                         translation: aiResult.translation,
                         language: museLang,
                         form: museForm,
                         tags: aiResult.tags.length ? aiResult.tags : draft.tags,
                       });
-                      handleContentChange(aiResult.verse);
                       toast("Applied to canvas", "success");
                     }}
                     className="atelier-btn-gold flex-1 py-1.5 text-xs cursor-pointer"

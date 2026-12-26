@@ -19,6 +19,7 @@ interface DiscoverPageProps {
   onNavigateStudio: () => void;
   toast: (msg: string, tone?: "success" | "info" | "error") => void;
   signedIn: boolean;
+  updatedVerse?: VerseRecord | null;
 }
 
 export function DiscoverPage({
@@ -27,10 +28,11 @@ export function DiscoverPage({
   onNavigateStudio,
   toast,
   signedIn,
+  updatedVerse,
 }: DiscoverPageProps) {
   const [verses, setVerses] = useState<VerseRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get("q") || "");
   const [semanticMode, setSemanticMode] = useState(false);
   const [themeFilter, setThemeFilter] = useState("");
   const [langFilter, setLangFilter] = useState("");
@@ -74,6 +76,14 @@ export function DiscoverPage({
     api.stats().then((s) => setStats({ publicVerses: s.publicVerses, totalApplause: s.totalApplause })).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [themeFilter, langFilter, sort]);
+
+  // Keep grid cards synchronized when a verse is liked or bookmarked inside VerseModal
+  useEffect(() => {
+    if (!updatedVerse) return;
+    setVerses((prev) =>
+      prev.map((item) => (item.id === updatedVerse.id ? updatedVerse : item))
+    );
+  }, [updatedVerse]);
 
   const handleLike = async (e: React.MouseEvent, v: VerseRecord) => {
     e.stopPropagation();

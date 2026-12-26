@@ -51,9 +51,12 @@ const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: typeof Feather }> = [
 ];
 
 export function App() {
-  const [nav, setNav] = useState<NavTab>(() =>
-    window.location.pathname.startsWith("/v/") ? "discover" : "studio"
-  );
+  const [nav, setNav] = useState<NavTab>(() => {
+    const p = window.location.pathname;
+    const sp = new URLSearchParams(window.location.search);
+    if (p.startsWith("/v/") || sp.has("q")) return "discover";
+    return "studio";
+  });
   const [uiTheme, setUiTheme] = useState<"dark" | "light">(() => {
     const t = loadUiTheme();
     document.documentElement.setAttribute("data-theme", t);
@@ -65,6 +68,7 @@ export function App() {
   const [autoSaveLabel, setAutoSaveLabel] = useState("Auto-saved");
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [modalVerse, setModalVerse] = useState<VerseRecord | null>(null);
+  const [versesPatch, setVersesPatch] = useState<VerseRecord | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
 
@@ -137,16 +141,21 @@ export function App() {
   }, [draft]);
 
   const commitWithHistory = useCallback((updater: (prev: DraftVerse) => DraftVerse) => {
-    if (pushUndoTimer.current) window.clearTimeout(pushUndoTimer.current);
-    const snapshot = lastSnapshotRef.current;
-    pushUndoTimer.current = window.setTimeout(() => {
-      historyRef.current = [...historyRef.current.slice(-39), snapshot];
-      futureRef.current = [];
-      setHistoryMeta({ canUndo: historyRef.current.length > 0, canRedo: false });
-      lastSnapshotRef.current = draft;
-    }, 280);
-    setDraft(updater);
-  }, [draft]);
+    setDraft((prev) => {
+      const next = updater(prev);
+      if (pushUndoTimer.current) window.clearTimeout(pushUndoTimer.current);
+      const snapshot = lastSnapshotRef.current;
+      pushUndoTimer.current = window.setTimeout(() => {
+        if (snapshot !== next) {
+          historyRef.current = [...historyRef.current.slice(-39), snapshot];
+          futureRef.current = [];
+          setHistoryMeta({ canUndo: historyRef.current.length > 0, canRedo: false });
+          lastSnapshotRef.current = next;
+        }
+      }, 280);
+      return next;
+    });
+  }, []);
 
   const handleUpdate = useCallback(
     (patch: Partial<DraftVerse>) => {
@@ -387,6 +396,7 @@ export function App() {
             onNavigateStudio={() => setNav("studio")}
             toast={toast}
             signedIn={!!user}
+            updatedVerse={versesPatch}
           />
         )}
         {nav === "library" && (
@@ -437,7 +447,10 @@ export function App() {
           }
         }}
         onRemix={handleRemixVerse}
-        onUpdated={(v) => setModalVerse(v)}
+        onUpdated={(v) => {
+          setModalVerse(v);
+          setVersesPatch(v);
+        }}
         toast={toast}
         signedIn={!!user}
       />

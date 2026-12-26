@@ -19,6 +19,15 @@ export { MehfilRoom, RateLimiter } from "./durable-objects";
 
 const app = new Hono<{ Bindings: Env }>();
 
+// Security headers across all Worker-served responses
+app.use("*", async (c, next) => {
+  await next();
+  c.header("X-Content-Type-Options", "nosniff");
+  c.header("Referrer-Policy", "strict-origin-when-cross-origin");
+  c.header("X-Frame-Options", "SAMEORIGIN");
+  c.header("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+});
+
 // Structured observability logging & safe global error boundary
 app.use("/api/*", async (c, next) => {
   const start = Date.now();
@@ -290,10 +299,52 @@ app.get("/api/mehfil/:room/messages", async (c) => {
   return stub.fetch(new Request(`https://mehfil/messages?room=${encodeURIComponent(room)}`));
 });
 
+/** Robots directive pointing crawlers to the dynamic sitemap */
+app.get("/robots.txt", (c) => {
+  const origin = c.env.APP_URL || new URL(c.req.url).origin;
+  const body = [
+    "User-agent: *",
+    "Allow: /",
+    "Disallow: /api/",
+    `Sitemap: ${origin}/sitemap.xml`,
+    "",
+  ].join("\n");
+  return new Response(body, {
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "public, max-age=3600",
+    },
+  });
+});
+
+/** Dynamic XML Sitemap listing homepage and all public anthology verses from D1 */
+app.get("/sitemap.xml", async (c) => {
+  const origin = c.env.APP_URL || new URL(c.req.url).origin;
+  const rows = await c.env.DB.prepare(
+    "SELECT slug, updated_at FROM verses WHERE visibility = 'public' ORDER BY updated_at DESC LIMIT 1000"
+  ).all<{ slug: string; updated_at: number }>();
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const urls = [
+    `  <url>\n    <loc>${escapeHtml(`${origin}/`)}</loc>\n    <lastmod>${todayIso}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>`,
+    ...(rows.results || []).map((r) => {
+      const lastmod = new Date(r.updated_at || Date.now()).toISOString().slice(0, 10);
+      return `  <url>\n    <loc>${escapeHtml(`${origin}/v/${r.slug}`)}</loc>\n    <lastmod>${lastmod}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>`;
+    }),
+  ].join("\n");
+
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>`;
+  return new Response(xml, {
+    headers: {
+      "Content-Type": "application/xml; charset=utf-8",
+      "Cache-Control": "public, max-age=1800",
+    },
+  });
+});
+
 /**
- * Dynamic Open Graph HTML injector for shared verse links (/v/:slug).
- * WhatsApp, Twitter/X, LinkedIn, and Discord receive rich verse previews while users
- * seamlessly boot straight into the interactive VerseCraft SPA.
+ * Dynamic Open Graph, Canonical, JSON-LD Schema, and semantic SSR HTML injector
+ * for shared verse links (/v/:slug).
  */
 app.get("/v/:slug", async (c) => {
   const slug = c.req.param("slug");
@@ -301,30 +352,94 @@ app.get("/v/:slug", async (c) => {
   let html = await indexRes.text();
 
   const row = await c.env.DB.prepare(
-    "SELECT title, content, author_name FROM verses WHERE slug = ? AND visibility != 'private'"
+    "SELECT title, content, translation, author_name, language, theme, tags_json, has_thumbnail, created_at, updated_at FROM verses WHERE slug = ? AND visibility != 'private'"
   )
     .bind(slug)
-    .first<{ title: string; content: string; author_name: string }>();
+    .first<{
+      title: string;
+      content: string;
+      translation: string;
+      author_name: string;
+      language: string;
+      theme: string;
+      tags_json: string;
+      has_thumbnail: number;
+      created_at: number;
+      updated_at: number;
+    }>();
 
   if (row) {
     const origin = c.env.APP_URL || new URL(c.req.url).origin;
-    const ogTitle = escapeHtml(`${row.title || "A Verse"} — ${row.author_name} | VerseCraft`);
-    const ogDesc = escapeHtml(row.content.replace(/\s+/g, " ").slice(0, 180));
+    const verseUrl = `${origin}/v/${encodeURIComponent(slug)}`;
+    const rawTitle = `${row.title || "A Verse"} — ${row.author_name} | VerseCraft`;
+    const ogTitle = escapeHtml(rawTitle);
+    const descText = row.content.replace(/\s+/g, " ").slice(0, 175);
+    const ogDesc = escapeHtml(descText);
     const ogImage = `${origin}/api/og/${encodeURIComponent(slug)}`;
+    const ogImageType = row.has_thumbnail === 1 ? "image/webp" : "image/svg+xml";
+    const tags = safeJsonParse<string[]>(row.tags_json, []);
+    const langCode: Record<string, string> = {
+      english: "en",
+      hinglish: "hi-Latn",
+      hindi: "hi",
+      urdu: "ur",
+      marathi: "mr",
+      punjabi: "pa",
+      french: "fr",
+      spanish: "es",
+    };
+
+    const jsonLd = JSON.stringify({
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "CreativeWork",
+          "@id": `${verseUrl}#verse`,
+          "name": row.title || "Untitled Verse",
+          "headline": row.title || descText.slice(0, 80),
+          "text": row.content,
+          ...(row.translation ? { "abstract": row.translation } : {}),
+          "url": verseUrl,
+          "image": ogImage,
+          "inLanguage": langCode[row.language] || "en",
+          "genre": row.theme,
+          "keywords": tags.join(", "),
+          "author": { "@type": "Person", "name": row.author_name },
+          "datePublished": new Date(row.created_at).toISOString(),
+          "dateModified": new Date(row.updated_at).toISOString(),
+          "isPartOf": { "@id": `${origin}/#website` },
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            { "@type": "ListItem", "position": 1, "name": "VerseCraft", "item": `${origin}/` },
+            { "@type": "ListItem", "position": 2, "name": "Discover", "item": `${origin}/` },
+            { "@type": "ListItem", "position": 3, "name": row.title || "Verse", "item": verseUrl },
+          ],
+        },
+      ],
+    }).replace(/</g, "\\u003c");
+
+    const noscriptArticle = `<noscript><article style="max-width:720px;margin:48px auto;padding:24px;font-family:Georgia,serif;color:#F4EDE0;background:#0E0D0C;line-height:1.8"><h1>${escapeHtml(row.title || "Untitled Verse")}</h1><p><em>by ${escapeHtml(row.author_name)}</em></p><blockquote style="white-space:pre-line;font-size:1.25rem">${escapeHtml(row.content)}</blockquote>${row.translation ? `<p style="opacity:0.85"><em>${escapeHtml(row.translation)}</em></p>` : ""}<p><a href="${escapeHtml(origin)}" style="color:#D4A853">Open in VerseCraft Studio &rarr;</a></p></article></noscript>`;
 
     html = html
       .replace(/<title>[\s\S]*?<\/title>/, `<title>${ogTitle}</title>`)
+      .replace(/<meta\s+name="description"[\s\S]*?\/>/, `<meta name="description" content="${ogDesc}" />`)
+      .replace(/<link\s+rel="canonical"[\s\S]*?\/>/, `<link rel="canonical" href="${escapeHtml(verseUrl)}" />`)
+      .replace(/<meta\s+property="og:url"[\s\S]*?\/>/, `<meta property="og:url" content="${escapeHtml(verseUrl)}" />`)
+      .replace(/<meta\s+property="og:type"[\s\S]*?\/>/, `<meta property="og:type" content="article" />`)
       .replace(/<meta\s+property="og:title"[\s\S]*?\/>/, `<meta property="og:title" content="${ogTitle}" />`)
       .replace(/<meta\s+property="og:description"[\s\S]*?\/>/, `<meta property="og:description" content="${ogDesc}" />`)
-      .replace(
-        "</head>",
-        `<meta property="og:image" content="${escapeHtml(ogImage)}" />
-    <meta property="og:url" content="${escapeHtml(`${origin}/v/${slug}`)}" />
-    <meta name="twitter:title" content="${ogTitle}" />
-    <meta name="twitter:description" content="${ogDesc}" />
-    <meta name="twitter:image" content="${escapeHtml(ogImage)}" />
-  </head>`
-      );
+      .replace(/<meta\s+property="og:image"[\s\S]*?\/>/, `<meta property="og:image" content="${escapeHtml(ogImage)}" />`)
+      .replace(/<meta\s+property="og:image:type"[\s\S]*?\/>/, `<meta property="og:image:type" content="${ogImageType}" />`)
+      .replace(/<meta\s+property="og:image:alt"[\s\S]*?\/>/, `<meta property="og:image:alt" content="${ogTitle}" />`)
+      .replace(/<meta\s+name="twitter:title"[\s\S]*?\/>/, `<meta name="twitter:title" content="${ogTitle}" />`)
+      .replace(/<meta\s+name="twitter:description"[\s\S]*?\/>/, `<meta name="twitter:description" content="${ogDesc}" />`)
+      .replace(/<meta\s+name="twitter:image"[\s\S]*?\/>/, `<meta name="twitter:image" content="${escapeHtml(ogImage)}" />`)
+      .replace(/<script\s+type="application\/ld\+json">[\s\S]*?<\/script>/, `<script type="application/ld+json">${jsonLd}</script>`)
+      .replace(/<noscript>[\s\S]*?<\/noscript>/, noscriptArticle);
+  } else {
+    return c.html(html, 404);
   }
 
   return c.html(html);
