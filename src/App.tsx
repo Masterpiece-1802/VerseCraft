@@ -1,0 +1,470 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
+import {
+  BookOpen,
+  CalendarDays,
+  Command,
+  Compass,
+  Feather,
+  Moon,
+  Radio,
+  Sun,
+  User,
+} from "lucide-react";
+import { defaultDesign } from "@shared/catalog";
+import type {
+  DailyVerseRecord,
+  DraftVerse,
+  ThemeId,
+  UserProfile,
+  VerseRecord,
+} from "@shared/types";
+import { api } from "@/lib/api";
+import {
+  createBlankDraft,
+  deleteDraftFromList,
+  loadActiveDraft,
+  loadDrafts,
+  loadUiTheme,
+  recordWritingDay,
+  saveActiveDraft,
+  saveDraftToList,
+  saveUiTheme,
+} from "@/lib/storage";
+import { BrandMark } from "@/components/ui/BrandMark";
+import { ToastStack, type ToastItem } from "@/components/ui/Toast";
+import { VerseModal } from "@/components/ui/VerseModal";
+import { AuthModal } from "@/components/ui/AuthModal";
+import { CommandPalette, type NavTab } from "@/components/ui/CommandPalette";
+import { StudioPage } from "@/pages/StudioPage";
+import { DiscoverPage } from "@/pages/DiscoverPage";
+import { LibraryPage } from "@/pages/LibraryPage";
+import { MehfilPage } from "@/pages/MehfilPage";
+import { DailyPage } from "@/pages/DailyPage";
+
+const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: typeof Feather }> = [
+  { id: "studio", label: "Studio", icon: Feather },
+  { id: "discover", label: "Discover", icon: Compass },
+  { id: "library", label: "Library", icon: BookOpen },
+  { id: "mehfil", label: "Mehfil", icon: Radio },
+  { id: "daily", label: "Daily", icon: CalendarDays },
+];
+
+export function App() {
+  const [nav, setNav] = useState<NavTab>(() =>
+    window.location.pathname.startsWith("/v/") ? "discover" : "studio"
+  );
+  const [uiTheme, setUiTheme] = useState<"dark" | "light">(() => {
+    const t = loadUiTheme();
+    document.documentElement.setAttribute("data-theme", t);
+    return t;
+  });
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [draft, setDraft] = useState<DraftVerse>(() => loadActiveDraft());
+  const [drafts, setDrafts] = useState<DraftVerse[]>(() => loadDrafts());
+  const [autoSaveLabel, setAutoSaveLabel] = useState("Auto-saved");
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [modalVerse, setModalVerse] = useState<VerseRecord | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
+
+  // Undo / Redo history for Studio edits
+  const historyRef = useRef<DraftVerse[]>([]);
+  const futureRef = useRef<DraftVerse[]>([]);
+  const [historyMeta, setHistoryMeta] = useState({ canUndo: false, canRedo: false });
+  const pushUndoTimer = useRef<number | null>(null);
+  const lastSnapshotRef = useRef<DraftVerse>(draft);
+
+  const toast = useCallback((message: string, tone: "success" | "info" | "error" = "info") => {
+    const id = Date.now() + Math.floor(Math.random() * 1000);
+    setToasts((prev) => [...prev.slice(-3), { id, message, tone }]);
+    window.setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 3200);
+  }, []);
+
+  // Load session + deep-link verse (/v/:slug) on initial boot
+  useEffect(() => {
+    api.me().then((res) => setUser(res.user)).catch(() => {});
+
+    const path = window.location.pathname;
+    if (path.startsWith("/v/")) {
+      const slug = path.slice(3).split("/")[0];
+      if (slug) {
+        api
+          .getVerse(slug)
+          .then((res) => {
+            setNav("discover");
+            setModalVerse(res.verse);
+          })
+          .catch(() => {
+            toast("Shared verse not found.", "error");
+          });
+      }
+    }
+  }, [toast]);
+
+  // Global keyboard shortcuts (⌘K, ⌘Z, ⌘⇧Z)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCmdOpen((o) => !o);
+      } else if (e.key === "Escape") {
+        setCmdOpen(false);
+        setAuthOpen(false);
+        setModalVerse(null);
+      } else if (nav === "studio" && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+        const target = e.target as HTMLElement | null;
+        const isTyping = target?.tagName === "TEXTAREA" || target?.tagName === "INPUT";
+        if (isTyping) return;
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  // Debounced auto-save active draft + writing streak tracker
+  useEffect(() => {
+    setAutoSaveLabel("Saving...");
+    const timer = window.setTimeout(() => {
+      saveActiveDraft(draft);
+      if (draft.content.trim().length > 10) recordWritingDay();
+      setAutoSaveLabel("Auto-saved");
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [draft]);
+
+  const commitWithHistory = useCallback((updater: (prev: DraftVerse) => DraftVerse) => {
+    if (pushUndoTimer.current) window.clearTimeout(pushUndoTimer.current);
+    const snapshot = lastSnapshotRef.current;
+    pushUndoTimer.current = window.setTimeout(() => {
+      historyRef.current = [...historyRef.current.slice(-39), snapshot];
+      futureRef.current = [];
+      setHistoryMeta({ canUndo: historyRef.current.length > 0, canRedo: false });
+      lastSnapshotRef.current = draft;
+    }, 280);
+    setDraft(updater);
+  }, [draft]);
+
+  const handleUpdate = useCallback(
+    (patch: Partial<DraftVerse>) => {
+      commitWithHistory((prev) => ({ ...prev, ...patch, updatedAt: Date.now() }));
+    },
+    [commitWithHistory]
+  );
+
+  const handleUpdateDesign = useCallback(
+    (patch: Partial<DraftVerse["design"]>) => {
+      commitWithHistory((prev) => ({
+        ...prev,
+        design: { ...prev.design, ...patch },
+        updatedAt: Date.now(),
+      }));
+    },
+    [commitWithHistory]
+  );
+
+  const handleApplyTheme = useCallback(
+    (theme: ThemeId) => {
+      commitWithHistory((prev) => {
+        const nextDesign = defaultDesign(theme);
+        return {
+          ...prev,
+          theme,
+          design: {
+            ...nextDesign,
+            aspectRatio: prev.design.aspectRatio,
+            template: prev.design.template,
+            fontId: prev.design.fontId === defaultDesign(prev.theme).fontId ? nextDesign.fontId : prev.design.fontId,
+          },
+          updatedAt: Date.now(),
+        };
+      });
+    },
+    [commitWithHistory]
+  );
+
+  const handleUndo = () => {
+    const prev = historyRef.current.pop();
+    if (!prev) return;
+    futureRef.current.push(draft);
+    setDraft(prev);
+    lastSnapshotRef.current = prev;
+    setHistoryMeta({ canUndo: historyRef.current.length > 0, canRedo: futureRef.current.length > 0 });
+  };
+
+  const handleRedo = () => {
+    const next = futureRef.current.pop();
+    if (!next) return;
+    historyRef.current.push(draft);
+    setDraft(next);
+    lastSnapshotRef.current = next;
+    setHistoryMeta({ canUndo: historyRef.current.length > 0, canRedo: futureRef.current.length > 0 });
+  };
+
+  const handleSaveLocal = () => {
+    if (!draft.content.trim()) {
+      toast("Write a verse before saving a draft.", "error");
+      return;
+    }
+    const updated = saveDraftToList(draft);
+    setDrafts(updated);
+    recordWritingDay();
+    toast("Saved to your Library drafts!", "success");
+  };
+
+  const handleToggleTheme = () => {
+    const next = uiTheme === "dark" ? "light" : "dark";
+    setUiTheme(next);
+    saveUiTheme(next);
+  };
+
+  const handleRemixVerse = (v: VerseRecord) => {
+    void api.recordRemix(v.id).catch(() => {});
+    setDraft({
+      id: crypto.randomUUID(),
+      title: v.title,
+      authorName: user?.displayName || "",
+      content: v.content,
+      translation: v.translation,
+      language: v.language,
+      theme: v.theme,
+      form: v.form,
+      tags: [...v.tags],
+      design: { ...v.design },
+      updatedAt: Date.now(),
+    });
+    setModalVerse(null);
+    setNav("studio");
+    toast("Loaded into Studio — make it yours!", "success");
+  };
+
+  const handleRemixDaily = (daily: DailyVerseRecord) => {
+    setDraft({
+      id: crypto.randomUUID(),
+      title: daily.title,
+      authorName: user?.displayName || "VerseCraft Reader",
+      content: daily.content,
+      translation: daily.translation,
+      language: daily.language,
+      theme: daily.theme,
+      form: "shayari",
+      tags: [daily.theme, "daily"],
+      design: { ...daily.design },
+      updatedAt: Date.now(),
+    });
+    setNav("studio");
+    toast("Daily verse loaded in Studio", "success");
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      {/* Slim Frosted Studio Navigation */}
+      <header
+        className="sticky top-0 z-40 h-14 px-3 sm:px-5 flex items-center justify-between border-b backdrop-blur-xl"
+        style={{ background: "var(--glass-bg)", borderColor: "var(--line)" }}
+      >
+        {/* Brand */}
+        <button
+          type="button"
+          onClick={() => setNav("studio")}
+          className="flex items-center gap-2.5 cursor-pointer shrink-0"
+        >
+          <BrandMark className="w-7 h-7" />
+          <span className="atelier-serif text-xl tracking-tight hidden sm:inline">VerseCraft</span>
+        </button>
+
+        {/* Segmented Center Destinations */}
+        <nav className="flex items-center gap-0.5 sm:gap-1 overflow-x-auto no-scrollbar mx-2">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = nav === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setNav(item.id);
+                  if (window.location.pathname.startsWith("/v/")) {
+                    window.history.replaceState({}, "", "/");
+                  }
+                }}
+                className="relative px-2.5 sm:px-3.5 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                style={{ color: active ? "var(--text)" : "var(--text-muted)" }}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="nav-pill"
+                    transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 rounded-full -z-10"
+                    style={{ background: "var(--accent-soft)", border: "1px solid var(--line-strong)" }}
+                  />
+                )}
+                <Icon className="w-3.5 h-3.5" style={{ color: active ? "var(--accent)" : undefined }} />
+                <span className="hidden md:inline">{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Right utility bar */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setCmdOpen(true)}
+            title="Command Palette (⌘K)"
+            className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] cursor-pointer hover:bg-[var(--bg-hover)]"
+            style={{ borderColor: "var(--line)", color: "var(--text-subtle)" }}
+          >
+            <Command className="w-3 h-3" />
+            <span>K</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleToggleTheme}
+            title="Toggle Midnight Ink / Washi Parchment"
+            className="p-2 rounded-lg border cursor-pointer hover:bg-[var(--bg-hover)] transition-colors"
+            style={{ borderColor: "var(--line)", color: "var(--text-muted)" }}
+          >
+            {uiTheme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => setAuthOpen(true)}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium cursor-pointer hover:bg-[var(--bg-hover)] transition-colors"
+            style={{ borderColor: user ? "var(--accent)" : "var(--line)", color: "var(--text)" }}
+          >
+            {user ? (
+              <>
+                <span
+                  className="w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-bold"
+                  style={{ background: user.avatarColor, color: "#120F0B" }}
+                >
+                  {user.displayName.slice(0, 1).toUpperCase()}
+                </span>
+                <span className="hidden sm:inline max-w-[90px] truncate">{user.displayName}</span>
+              </>
+            ) : (
+              <>
+                <User className="w-3.5 h-3.5" style={{ color: "var(--accent)" }} />
+                <span className="hidden sm:inline">Sign in</span>
+              </>
+            )}
+          </button>
+        </div>
+      </header>
+
+      {/* Active view */}
+      <main className="flex-1 flex flex-col min-h-0">
+        {nav === "studio" && (
+          <StudioPage
+            draft={draft}
+            onUpdate={handleUpdate}
+            onUpdateDesign={handleUpdateDesign}
+            onApplyTheme={handleApplyTheme}
+            onSaveLocal={handleSaveLocal}
+            onPublished={(verse) => {
+              setModalVerse(verse);
+              setDrafts(saveDraftToList({ ...draft, cloudId: verse.id, cloudSlug: verse.slug }));
+            }}
+            canUndo={historyMeta.canUndo}
+            canRedo={historyMeta.canRedo}
+            onUndo={handleUndo}
+            onRedo={handleRedo}
+            toast={toast}
+            autoSaveLabel={autoSaveLabel}
+          />
+        )}
+        {nav === "discover" && (
+          <DiscoverPage
+            onOpenVerse={(v) => {
+              setModalVerse(v);
+              window.history.replaceState({}, "", `/v/${v.slug}`);
+            }}
+            onRemix={handleRemixVerse}
+            onNavigateStudio={() => setNav("studio")}
+            toast={toast}
+            signedIn={!!user}
+          />
+        )}
+        {nav === "library" && (
+          <LibraryPage
+            user={user}
+            drafts={drafts}
+            onOpenDraft={(d) => {
+              setDraft(d);
+              setNav("studio");
+              toast("Draft reopened in Studio", "info");
+            }}
+            onDeleteDraft={(id) => {
+              setDrafts(deleteDraftFromList(id));
+              toast("Draft deleted", "info");
+            }}
+            onOpenVerse={(v) => setModalVerse(v)}
+            onRequestAuth={() => setAuthOpen(true)}
+            toast={toast}
+          />
+        )}
+        {nav === "mehfil" && (
+          <MehfilPage user={user} activeDraft={draft} toast={toast} />
+        )}
+        {nav === "daily" && (
+          <DailyPage
+            onUsePrompt={(theme, promptTitle) => {
+              setDraft({
+                ...createBlankDraft(),
+                title: promptTitle,
+                authorName: user?.displayName || "",
+                theme,
+                design: defaultDesign(theme),
+              });
+              setNav("studio");
+              toast(`Prompt ready: "${promptTitle}"`, "info");
+            }}
+            onRemixDaily={handleRemixDaily}
+          />
+        )}
+      </main>
+
+      <VerseModal
+        verse={modalVerse}
+        onClose={() => {
+          setModalVerse(null);
+          if (window.location.pathname.startsWith("/v/")) {
+            window.history.replaceState({}, "", "/");
+          }
+        }}
+        onRemix={handleRemixVerse}
+        onUpdated={(v) => setModalVerse(v)}
+        toast={toast}
+        signedIn={!!user}
+      />
+
+      <AuthModal
+        open={authOpen}
+        user={user}
+        onClose={() => setAuthOpen(false)}
+        onAuthenticated={setUser}
+        toast={toast}
+      />
+
+      <CommandPalette
+        open={cmdOpen}
+        uiTheme={uiTheme}
+        onClose={() => setCmdOpen(false)}
+        onNavigate={setNav}
+        onToggleTheme={handleToggleTheme}
+        onNewDraft={() => {
+          setDraft({ ...createBlankDraft(), authorName: user?.displayName || "" });
+          setNav("studio");
+          toast("Fresh page opened", "info");
+        }}
+      />
+
+      <ToastStack items={toasts} />
+    </div>
+  );
+}
+export default App;

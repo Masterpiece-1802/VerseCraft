@@ -1,0 +1,227 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="dark"] {
+  --bg: #0e0d0c;
+  --bg-elevated: #161412;
+  --bg-panel: #1a1714;
+  --bg-input: #12100e;
+  --bg-hover: #231f1b;
+  --line: rgba(244, 237, 224, 0.085);
+  --line-strong: rgba(244, 237, 224, 0.16);
+  --text: #f4ede0;
+  --text-muted: #a69b8d;
+  --text-subtle: #786e62;
+  --accent: #d4a853;
+  --accent-hover: #e5be70;
+  --accent-soft: rgba(212, 168, 83, 0.13);
+  --accent-ink: #120f0b;
+  --rose: #cf6b67;
+  --rose-soft: rgba(207, 107, 103, 0.14);
+  --sage: #7ea88f;
+  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.55);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.36);
+  --glass-bg: rgba(14, 13, 12, 0.78);
+}
+
+[data-theme="light"] {
+  --bg: #faf7f2;
+  --bg-elevated: #ffffff;
+  --bg-panel: #f4efe6;
+  --bg-input: #ffffff;
+  --bg-hover: #ebe4d7;
+  --line: rgba(31, 27, 22, 0.09);
+  --line-strong: rgba(31, 27, 22, 0.18);
+  --text: #1f1b16;
+  --text-muted: #655b4f;
+  --text-subtle: #8c8071;
+  --accent: #9e6d20;
+  --accent-hover: #b47e28;
+  --accent-soft: rgba(158, 109, 32, 0.11);
+  --accent-ink: #faf7f2;
+  --rose: #b24844;
+  --rose-soft: rgba(178, 72, 68, 0.12);
+  --sage: #427257;
+  --shadow-lg: 0 24px 60px rgba(45, 34, 22, 0.14);
+  --shadow-md: 0 10px 26px rgba(45, 34, 22, 0.09);
+  --glass-bg: rgba(250, 247, 242, 0.84);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    transition: background-color 0.25s ease, color 0.25s ease;
+  }
+
+  ::selection {
+    background: var(--accent-soft);
+    color: var(--text);
+  }
+}
+
+/* Subtle cotton-paper atmospheric noise across the atelier background */
+.atelier-bg {
+  position: relative;
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -10%, var(--accent-soft), transparent 70%),
+    linear-gradient(180deg, var(--bg) 0%, var(--bg) 100%);
+}
+
+.atelier-serif {
+  font-family: "Instrument Serif", "Cormorant Garamond", Georgia, serif;
+}
+
+.atelier-editorial {
+  font-family: "Cormorant Garamond", Georgia, serif;
+}
+
+.atelier-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+.atelier-surface {
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+}
+
+.atelier-input {
+  background: var(--bg-input);
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 12px;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.atelier-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.atelier-input::placeholder {
+  color: var(--text-subtle);
+}
+
+.atelier-btn-gold {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+  border-radius: 11px;
+  transition: background-color 0.18s ease, transform 0.15s ease, box-shadow 0.2s ease;
+}
+
+.atelier-btn-gold:hover:not(:disabled) {
+  background: var(--accent-hover);
+  box-shadow: 0 6px 20px rgba(212, 168, 83, 0.28);
+}
+
+.atelier-btn-gold:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.atelier-btn-ghost {
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.atelier-btn-ghost:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+
+/* Custom sleek range slider */
+input[type="range"].atelier-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line-strong);
+  outline: none;
+}
+
+input[type="range"].atelier-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--bg-elevated);
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  transition: transform 0.12s ease;
+}
+
+input[type="range"].atelier-range::-webkit-slider-thumb:hover {
+  transform: scale(1.18);
+}
+
+input[type="range"].atelier-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--bg-elevated);
+  cursor: pointer;
+}
+
+/* Minimal scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-subtle);
+}
+
+@keyframes floatApplause {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.85);
+  }
+  15% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1.06);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-130px) scale(1);
+  }
+}
+
+.animate-applause {
+  animation: floatApplause 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Hide scrollbars cleanly for horizontal pill rails */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

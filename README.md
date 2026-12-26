@@ -1,156 +1,84 @@
-# 🎨 VerseCraft - Shayari & Poetry Creator
+# VerseCraft — Literary Atelier for Shayari & Poetry
 
-A beautiful web application for creating, designing, and sharing shayaris and poetry with stunning visual backgrounds and customizable text styling.
+A museum-grade creative studio, community anthology, and live poetry room built entirely on the **Cloudflare Free Tier**.
 
-🌐 **Live Demo:** [versecraft.pages.dev](https://verse-craft.pages.dev)
-
----
-
-## ✨ Features
-
-### 🖌️ Creative Tools
-
-- **Multiple Themes:** Default, Romantic, Sad, Motivational
-- **Background Selection:** Unique backgrounds for each theme
-- **Font Customization:** Fonts like Dancing Script, Great Vibes, Parisienne, Arial
-- **Text Formatting:** Bold, italic, and underline support
-- **Color Picker:** 8 text colors with gradient previews
-- **Text Positioning:** Fine-tune text placement with arrow controls
-
-### 💡 User Experience
-
-- **Real-time Preview:** Instantly see your changes
-- **Auto-save:** Drafts saved automatically
-- **Responsive Design:** Works on desktop, tablet, and mobile
-- **Dark/Light Mode:** Easy theme toggle
-- **Emoji Support:** Add emojis with an integrated picker
-
-### 📦 Storage & Management
-
-- **Local Storage:** Creations saved in browser
-- **Search & Filter:** Find shayaris by text, theme, or tags
-- **Recent Items:** Quick access to latest work
-- **Copy Functionality:** Copy one or multiple shayaris
-
-### 📤 Export & Sharing
-
-- **Image Generation:** Download as 1080x1920 high-quality images
-- **Social Sharing:** Share to Facebook, Twitter, WhatsApp, Instagram
-- **Text-to-Speech:** Listen to your shayaris aloud
-- **Copy to Clipboard:** Share text easily anywhere
+- **Live App:** [versecraft.mrshirsath1802.workers.dev](https://versecraft.mrshirsath1802.workers.dev)
+- **Legacy Redirect:** [versecraft.pages.dev](https://versecraft.pages.dev)
+- **Repository:** [Masterpiece-1802/VerseCraft](https://github.com/Masterpiece-1802/VerseCraft)
 
 ---
 
-## 🚀 How to Use
+## Highlights
 
-1. **Create:** Type your shayari in the text area
-2. **Customize:**
-   - Select a theme matching your mood
-   - Pick a background image
-   - Choose fonts, colors, and formatting
-   - Adjust text position if needed
-3. **Preview:** Watch your creation in real time
-4. **Save:** Store your shayari in the collection
-5. **Share:** Download as image, share on social media, or copy text
+- **Studio Atelier (3-Pane Canvas Workspace)**
+  - Pure HTML5 **Canvas 2D** rendering & export engine (zero `html2canvas` artifacts) with crisp native shaping for **English, Hinglish, Devanagari (Hindi/Marathi), and RTL Urdu Nastaliq**
+  - Direct-manipulation draggable text with magnetic center snap guides, Undo/Redo (`⌘Z` / `⌘⇧Z`), and Instagram Reel safe-zone overlay
+  - **19 handpicked fonts** grouped across Editorial, Calligraphy, Hindi/Marathi, Urdu Nastaliq, and Typewriter Mono — with automatic script detection
+  - **18 handcrafted procedural fine-art backdrops**, custom photo upload, atmospheric grading sliders (overlay, blur, brightness, vignette, grain), and live ambient particles (gold dust, rain, fireflies, petals)
+  - **7 templates** (Minimal, Editorial, Frosted Letter, Illuminated Manuscript, Museum Gallery Polaroid, Bilingual, Typewriter Folio) & **5 aspect ratios** (`9:16`, `4:5`, `1:1`, `3:4`, `16:9`)
+  - Export **PNG / JPG / WebP** (1080p & 2160p 2×), **Clipboard Copy Image**, **Multi-Slide Carousel Splitter**, and **3s Animated WebM Loops**
 
----
+- **Cloudflare Workers AI Suite (Free Daily Allocation)**
+  - **Muse AI Composer & Refiner** (`@cf/google/gemma-4-26b-a4b-it`, thinking disabled for ultra-low neuron cost): compose shayari, ghazals, nazms, haikus, refine imagery, weave next couplets, and auto-tag
+  - **Bilingual Poetic Transcreation**: preserve *bhaav* & imagery across English, Hinglish, Hindi, Urdu, Marathi, Punjabi, French, and Spanish
+  - **Craft & Kaafiya Coach**: emotional resonance, imagery score, syllable cadence chart, rhyme scheme notes, and clickable rhyming suggestions
+  - **AI Art Studio** (`@cf/black-forest-labs/flux-1-schnell`): bespoke poetry backdrops cached in **Workers KV** for instant reuse with zero extra neurons and zero CORS issues
+  - **Neural Poetry Recitation** (`@cf/deepgram/aura-1`): expressive voiceover cached in KV, plus Web Speech API fallback (Hindi `hi-IN`, Urdu `ur-PK`) and a **procedural Web Audio ambient soundscape mixer** (Midnight Rain, Tanpura Drone, Fireside, Distant Wind)
 
-## 🛠️ Technical Architecture
+- **Discover Anthology & Semantic Mood Search**
+  - Multilingual **Vectorize + `@cf/baai/bge-m3`** (1024-dim) mood search across English, Hinglish, Hindi, Urdu, and Marathi
+  - Curated launch anthology, mood/language filters, applause likes, bookmarks, and 1-click **Remix in Studio**
+  - Permanent share links `/v/:slug` with **dynamic Open Graph meta injection** & KV-hosted preview cards (`/api/og/:slug`)
 
-### Frontend (Cloudflare Pages)
+- **Live Mehfil (Real-Time Mushaira Rooms)**
+  - WebSocket-powered rooms backed by **SQLite Durable Objects** with WebSocket Hibernation
+  - Live poet presence, styled verse stage, persistent room history, and animated **Wah Wah! / Irshad! / Kya Baat!** applause bursts
 
-- **HTML5:** Semantic markup
-- **CSS3:** Gradients, animations, responsive design
-- **JavaScript (ES6+):** localStorage API & modern DOM
-- **Bootstrap 5:** Responsive grid and components
-- **html2canvas:** Client-side image generation
-- **Emoji Picker:** Integrated emoji selection
-
-### Backend (Flask - PythonAnywhere)
-
-- **Image Generation:** Server-side high-quality rendering
-- **Background Management:** Multiple theme-based backgrounds
-- **Font Handling:** Custom fonts with proper rendering
-- **Persistence Storage:** SQLite for storing shayaris
-- **API Endpoints:** RESTful operations
-- **CORS Handling:** Secure communication between frontend & backend
+- **Library, Diwans & Daily Ritual**
+  - Guest-first local drafts + optional handle/passcode **cloud accounts** (PBKDF2 + SHA-256 HttpOnly sessions in **D1**)
+  - Custom **Diwans** (collections), bulk copy, and **Markdown Book export**
+  - **Daily Verse & Prompt** auto-composed via **Cron Triggers** + 28-day writing streak heatmap
 
 ---
 
-## 🔌 APIs Used
+## Architecture (100% Cloudflare Free Tier)
 
-- **Unsplash:** High-quality backgrounds
-- **Google Fonts:** Typography options
-- **Web Speech API:** Text-to-speech
-
----
-
-## 🔧 Backend API Endpoints
-
-- `GET /api/backgrounds` → Available backgrounds by theme
-- `GET /api/fonts` → Available fonts
-- `GET /api/posts` → All posts with optional filters
-- `POST /api/posts` → Add a new post
-- `GET /api/search` → Search posts with filters
-- `POST /api/generate-image` → Generate and download image
+| Layer | Cloudflare Service | Purpose |
+| --- | --- | --- |
+| Hosting & API | Workers + Workers Static Assets + Hono | Single-edge SPA + `/api/*` + `/v/:slug` OG SSR |
+| Database | D1 (`versecraft-db`) | Users, sessions, verses, likes, bookmarks, Diwans, daily editions |
+| Edge Cache & Media | Workers KV (`VERSECRAFT_KV`) | Cached Flux AI backdrops, TTS audio, OG card thumbnails, daily verse cache |
+| Semantic Search | Vectorize (`versecraft-verses`, 1024-dim) | Multilingual meaning-based verse discovery |
+| Inference | Workers AI | Gemma 4 26B, Flux 1 Schnell, BGE-M3, Deepgram Aura-1 |
+| Real-Time & Guards | SQLite Durable Objects | `MehfilRoom` (WebSockets) & `RateLimiter` (atomic AI quota guard) |
+| Scheduling | Cron Trigger (`0 0 * * *`) | Automated daily Verse of the Day & prompt |
+| Observability | Workers Logs & Traces | Structured JSON logging & trace sampling |
 
 ---
 
-## 🎨 Customization
+## Local Development
 
-### Adding New Backgrounds
+```bash
+npm install
+npm run db:migrate:local
+npm run dev
+```
 
-1. Add images to `backgrounds/`
-2. Update `get_available_backgrounds()` in `app.py`
-3. Add CSS rules for new themes in `style.css`
+Apply the launch anthology seed locally if desired:
 
-### Adding New Fonts
+```bash
+npx wrangler d1 execute versecraft-db --local --file=migrations/0002_seed.sql
+```
 
-1. Add font files to `fonts/`
-2. Update `get_available_fonts()` in `app.py`
-3. Add font classes in `style.css`
+Build, typecheck, and deploy:
 
-### Modifying Themes
-
-- Edit **CSS custom properties** in `:root` and `[data-theme="dark"]` sections
-
----
-
-## 📝 Why Python Backend?
-
-- **High-Quality Rendering:** Consistent images across devices
-- **Advanced Text Processing:** Handles wrapping, fonts, shadows
-- **Background Management:** Dynamic theme-based assets
-- **Persistence:** Database storage with search & filters
-- **CORS Support:** Secure cross-origin requests
+```bash
+npm run types
+npm run typecheck
+npm run build
+npm run deploy
+```
 
 ---
 
-## 🔧 Installation (Local Development)
-
-### 1. Clone & Setup
-
-git clone https://github.com/your-username/verse-craft.git
-cd verse-craft
-
-### 2. Setup Python Backend
-
-python -m venv venv
-source venv/bin/activate # On Windows: venv\Scripts\activate
-pip install -r requirements.txt
-python app.py
-
-### 3. Run Frontend
-
-# Using Python’s built-in server
-
-python -m http.server 8000
-
-# 🙏 Acknowledgments
-
-- Unsplash → Background images
-- Google Fonts → Typography
-- Font Awesome → Icons
-- Emoji Picker Element → Emoji integration
-
-# 🌟 VerseCraft: **Where words meet beauty. Create, share, and inspire with beautifully crafted shayaris and poetry.**
+Crafted with care for poetry lovers.
